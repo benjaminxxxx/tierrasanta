@@ -63,5 +63,9 @@
         </x-danger>
     @endcan
 
+    {{-- Labor que no corresponde a la etapa del campo: se corrige el mapa aquí y se guardan las horas --}}
+    <livewire:campania.campania-resolver-etapa-component />
+    <livewire:campania.campania-mapa-etapas-component />
+
     <x-loading wire:loading wire:target="fechaAnterior,fechaPosterior,irAFecha,descargarReporteDiario" />
 </div>

@@ -18,18 +18,6 @@
         <x-slot name="content">
             @if ($campania && $dibujo)
                 @php
-                    // Bloques seguidos de hileras del mismo grupo (o sin grupo)
-                    $bloques = [];
-                    foreach ($dibujo['filas'] as $fila) {
-                        $ultimo = count($bloques) - 1;
-                        if ($ultimo >= 0 && $bloques[$ultimo]['sector'] === $fila['sector']) {
-                            $bloques[$ultimo]['filas'][] = $fila;
-                        } else {
-                            $bloques[] = ['sector' => $fila['sector'], 'filas' => [$fila]];
-                        }
-                    }
-                    $alto = max(6, min(22, intdiv(340, max(1, count($dibujo['filas'])))));
-                    $numerar = count($dibujo['filas']) <= 30;
                     $totalDias = max(1, \Illuminate\Support\Carbon::parse($dibujo['inicio'])->diffInDays(\Illuminate\Support\Carbon::parse($dibujo['fin'])));
                 @endphp
                 <div class="space-y-4 text-sm">
@@ -50,73 +38,11 @@
                     </div>
 
                     <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-                        {{-- El campo con sus hileras --}}
-                        <div>
-                            <p class="mb-1 text-xs font-semibold uppercase text-graphite">Campo {{ $campania->campo }} · {{ $hileras }} hileras</p>
-                            <div class="space-y-1 rounded-[10px] border border-mist bg-paper p-2">
-                                @foreach ($bloques as $b)
-                                    @php
-                                        $s = $b['sector'] !== null ? ($sectores[$b['sector']] ?? null) : null;
-                                        $etapa = $b['filas'][0]['etapa'];
-                                    @endphp
-                                    <div class="flex items-stretch gap-2">
-                                        <div class="flex-1 space-y-[2px]">
-                                            @foreach ($b['filas'] as $fila)
-                                                <div class="flex items-center gap-1" title="Hilera {{ $fila['hilera'] }}{{ $s ? ' · ' . $s['nombre'] . ' · ' . R::nombre($fila['etapa']) : ' · sin siembra' }}">
-                                                    <span class="w-5 text-right text-[10px] tabular-nums text-pewter">{{ $numerar || $fila['hilera'] % 5 === 0 || $fila['hilera'] === 1 ? $fila['hilera'] : '' }}</span>
-                                                    <div class="flex-1 rounded-[3px]" style="height: {{ $alto }}px; background: {{ $fila['color'] }}; {{ $s ? '' : 'background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgb(0 0 0 / .06) 4px 8px)' }}"></div>
-                                                </div>
-                                            @endforeach
-                                        </div>
-                                        <div class="w-28 shrink-0 border-l-2 pl-2 text-xs" style="border-color: {{ $s ? R::color($etapa) : '#CBD5E1' }}">
-                                            @if ($s)
-                                                <p class="font-semibold text-ink">{{ $s['nombre'] }}</p>
-                                                <p class="text-graphite">hileras {{ $s['hilera_desde'] }}–{{ $s['hilera_hasta'] }}</p>
-                                                <p class="mt-0.5"><span class="{{ $chip }}" style="background: {{ R::color($etapa) }}">{{ R::nombre($etapa) }}</span></p>
-                                            @else
-                                                <p class="text-pewter">Sin siembra</p>
-                                            @endif
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
+                        @include('livewire.campania.partials.mapa-hileras')
 
                         {{-- Línea de tiempo de cada siembra --}}
                         <div>
-                            <p class="mb-1 text-xs font-semibold uppercase text-graphite">Etapas de cada siembra en el tiempo</p>
-                            <div class="space-y-3 rounded-[10px] border border-mist bg-paper p-3">
-                                @foreach ($dibujo['lineas'] as $linea)
-                                    @php $s = $sectores[$linea['sector']] ?? null; @endphp
-                                    <div>
-                                        <div class="mb-1 flex items-center justify-between text-xs">
-                                            <span class="font-medium text-ink">{{ $s['nombre'] ?? '' }} <span class="font-normal text-pewter">@if (!empty($s['fecha_siembra'])) · sembrada el {{ $f($s['fecha_siembra']) }} @endif · hileras {{ $s['hilera_desde'] ?? '' }}–{{ $s['hilera_hasta'] ?? '' }}</span></span>
-                                            @if (($s['origen'] ?? '') === 'detectado')
-                                                <span class="text-pewter" title="Armado por el sistema con las labores registradas; corrígelo si sabes cómo fue">detectado</span>
-                                            @endif
-                                        </div>
-                                        <div class="relative h-6 overflow-hidden rounded-[6px] bg-fog">
-                                            @foreach ($linea['tramos'] as $t)
-                                                <div class="absolute inset-y-0 flex items-center overflow-hidden whitespace-nowrap px-1 text-[10px] font-medium text-white"
-                                                    style="left: {{ $t['izq'] }}%; width: {{ $t['ancho'] }}%; background: {{ R::color($t['etapa']) }}"
-                                                    title="{{ R::nombre($t['etapa']) }} desde el {{ $f($t['desde']) }}">
-                                                    {{ $t['etapa'] ? R::nombre($t['etapa']) : '' }}
-                                                </div>
-                                            @endforeach
-                                            <div class="absolute inset-y-0 w-0.5 bg-ink" style="left: {{ $dibujo['marca'] }}%" title="{{ $f($dibujo['fecha']) }}"></div>
-                                        </div>
-                                    </div>
-                                @endforeach
-                                <div class="flex justify-between text-[10px] tabular-nums text-pewter">
-                                    <span>{{ $f($dibujo['inicio']) }}</span><span>{{ $f($dibujo['fin']) }}</span>
-                                </div>
-                                <div class="flex flex-wrap gap-1.5 border-t border-hairline pt-2">
-                                    @foreach ($etapas as $clave => [$nombre, $color])
-                                        <span class="{{ $chip }}" style="background: {{ $color }}">{{ $nombre }}</span>
-                                    @endforeach
-                                    <span class="{{ $chip }} !text-graphite" style="background: {{ R::SIN_ETAPA[1] }}">{{ R::SIN_ETAPA[0] }}</span>
-                                </div>
-                            </div>
+                            @include('livewire.campania.partials.mapa-lineas')
 
                             {{-- Labores de etapa registradas (de dónde salen las fechas) --}}
                             <details class="mt-3 rounded-[10px] border border-mist" @if (!$resumenLabores) open @endif>

@@ -3,7 +3,9 @@
 namespace App\Services\Campo;
 
 use App\Models\Siembra;
+use App\Services\Campania\Sector\CampaniaSectorProceso;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use App\Services\Reporte\AuditoriaServicio;
 
 class SiembraServicio
@@ -70,17 +72,20 @@ class SiembraServicio
         // A mano en Campo → Siembras: es una plantación del campo
         $datos += ['tipo' => 'siembra', 'origen' => 'registro'];
 
-        $siembra = Siembra::create($datos);
+        return DB::transaction(function () use ($datos) {
+            $siembra = Siembra::create($datos);
 
-        AuditoriaServicio::registrar(
-            modelo: Siembra::class,
-            modeloId: $siembra->id,
-            accion: 'crear',
-            despues: $siembra->toArray(),
-            camposIgnorados: ['updated_at', 'fecha_renovacion'],
-        );
+            AuditoriaServicio::registrar(
+                modelo: Siembra::class,
+                modeloId: $siembra->id,
+                accion: 'crear',
+                despues: $siembra->toArray(),
+                camposIgnorados: ['updated_at', 'fecha_renovacion'],
+            );
+            app(CampaniaSectorProceso::class)->actualizarPlantacion($siembra);
 
-        return $siembra;
+            return $siembra;
+        });
     }
 
     public static function actualizar(int $id, array $datos): Siembra
@@ -90,6 +95,7 @@ class SiembraServicio
 
         return $siembra;
     }
+
 
     public static function eliminar(int $id): void
     {

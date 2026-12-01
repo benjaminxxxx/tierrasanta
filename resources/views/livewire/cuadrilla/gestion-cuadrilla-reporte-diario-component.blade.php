@@ -103,6 +103,10 @@
 
     <livewire:cuadrilla.gestion-cuadrilla-reporte-diario-form-component />
 
+    {{-- Labor que no corresponde a la etapa del campo: se corrige el mapa aquí y se guardan las horas --}}
+    <livewire:campania.campania-resolver-etapa-component />
+    <livewire:campania.campania-mapa-etapas-component />
+
     {{-- ¿Trabajo extra, otro día u otra persona? Trabajadores de planilla que hoy también figuran en cuadrilla --}}
     <x-dialog-modal wire:model.live="mostrarPreguntaPlanilla" maxWidth="3xl">
         <x-slot name="title">¿También trabajó en planilla?</x-slot>
@@ -186,9 +190,14 @@
 
                 this.trabajadores = data[0];
                 this.totalColumnas = data[1];
+                this.hasUnsavedChanges = false;
                 this.$nextTick(() => {
                     this.initTable();
                 });
+            });
+            // Se corrigió el mapa de etapas: se vuelve a guardar lo que está en la tabla
+            this._quitarEtapas = Livewire.on('etapasResueltas', ({ origen }) => {
+                if (origen === 'guardarReporteActividadesConfirmado') this.guardarReporteActividadDiaria();
             });
             $watch('darkMode', value => {
 
@@ -498,8 +507,11 @@
             });
 
 
+            // Queda como "sin guardar" hasta que el servidor guarde y recargue la tabla (actualizarTablaCuadrilleros)
             $wire.storeTableDataGuardarActividadDiaria(filteredData);
-            this.hasUnsavedChanges = false;
+        },
+        destroy() {
+            this._quitarEtapas?.();
         }
 
     }));

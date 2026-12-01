@@ -98,7 +98,7 @@ class GestionCuadrillaReporteDiarioComponent extends Component
     public function storeTableDataGuardarActividadDiaria($datos, bool $actividadesConfirmadas = false)
     {
         try {
-            // Etapas: labor que no cabe en la etapa de ningún grupo de hileras → no se guarda; de la etapa siguiente → "¿pasa de etapa?"
+            // Etapas: labor que no cabe en la etapa de ninguna siembra → panel para resolverlo; de la etapa siguiente → "¿pasa de etapa?"
             if (!$actividadesConfirmadas && $this->preguntarActividadesCampo($this->fecha, self::tramosDeFilas($datos, 'cuadrilla', 'cuadrillero_id'), [],
                 array_values(array_filter(array_map(fn($f) => (int) ($f['cuadrillero_id'] ?? 0), $datos))),
                 'guardarReporteActividadesConfirmado', ['datos' => $datos])) {

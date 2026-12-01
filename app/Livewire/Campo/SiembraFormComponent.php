@@ -48,9 +48,8 @@ class SiembraFormComponent extends Component
             $this->mostrarFormulario = false;
             $this->reset(['siembra_id', 'fecha_siembra', 'campo_nombre']);
             $this->dispatch('siembraGuardada');
-        } catch (\Exception $th) {
-            $this->dispatch('log', $th->getMessage());
-            $this->errorAlert('Ocurrió un error al registrar o actualizar la siembra.');
+        } catch (\Throwable $th) {
+            $this->errorAlert($th);
         }
     }
 

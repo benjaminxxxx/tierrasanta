@@ -49,7 +49,7 @@ class CampaniaMapaEtapasComponent extends Component
     public ?string $siembraExistenteMensaje = null;
 
     #[On('verMapaEtapas')]
-    public function verMapaEtapas(int $campaniaId): void
+    public function verMapaEtapas(int $campaniaId, bool $editar = false, ?string $fecha = null): void
     {
         $c = CampoCampania::find($campaniaId);
         if (!$c || !$c->fecha_inicio) {
@@ -57,9 +57,9 @@ class CampaniaMapaEtapasComponent extends Component
             return;
         }
         $this->campaniaId = $c->id;
-        $this->editando = false;
+        $this->editando = $editar && $this->puedeEditar();
         $this->cargar($c);
-        $this->fecha = CampaniaSectorConsulta::fin($c);
+        $this->fecha = $fecha ?? CampaniaSectorConsulta::fin($c);
         $this->mostrar = true;
     }
 
@@ -329,6 +329,7 @@ class CampaniaMapaEtapasComponent extends Component
             $this->editando = false;
             $this->cargar($c);
             $this->alert('success', 'Se volvió a detectar con las labores registradas.');
+            $this->dispatch('campaniaInsertada');
         } catch (\Throwable $e) {
             $this->errorAlert($e);
         }

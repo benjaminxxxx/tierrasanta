@@ -7,17 +7,22 @@ use App\Services\Campania\Sector\CampaniaSectorRevision;
 /**
  * Antes de guardar horas: cada labor de etapa debe caer en la etapa de algún grupo de hileras del campo ese día
  * (CampaniaSectorRevision, mapa de etapas de la campaña).
- *  - Labor que no cabe → ErrorControlado (no se guarda; el catch del componente lo muestra con errorAlert).
+ *  - Labor que no cabe → se abre el panel para resolverlo (CampaniaResolverEtapaComponent, debe estar en la página).
+ *    Al terminar envía `etapasResueltas` con origen = $evento y la pantalla vuelve a guardar desde el inicio.
  *  - Labor de la etapa siguiente → "¿El grupo X pasa a infestación desde hoy?". "Sí" vuelve a llamar al listener
  *    $evento con $data + 'etapas_avanzar'; "Corregir" solo cierra.
  * Requiere LivewireAlert + HandlesAlerts y el listener registrado en el componente.
  */
 trait ConActividadesCampo
 {
-    /** Devuelve true si se mostró la pregunta (no se debe guardar todavía). Lanza ErrorControlado si una labor no cabe. */
+    /** Devuelve true si se mostró la pregunta o el panel de conflictos (no se debe guardar todavía). */
     protected function preguntarActividadesCampo(string $fecha, array $tramos, array $excluirPlan, array $excluirCuad, string $evento, array $data): bool
     {
-        $avances = app(CampaniaSectorRevision::class)->revisar($fecha, $tramos, $excluirPlan, $excluirCuad);
+        ['avances' => $avances, 'conflictos' => $conflictos] = app(CampaniaSectorRevision::class)->revisar($fecha, $tramos, $excluirPlan, $excluirCuad);
+        if ($conflictos) {
+            $this->dispatch('resolverEtapas', conflictos: $conflictos, origen: $evento);
+            return true;
+        }
         if (!$avances) {
             return false;
         }

@@ -72,6 +72,39 @@ class CampaniaSectorReglas
         return $i !== false && (self::ORDEN_FAMILIAS[$i + 1] ?? null) === $nueva;
     }
 
+    /** Hasta cuántos años antes del inicio puede venir una etapa (evita años mal digitados). */
+    public const ANIOS_ETAPA_ANTERIOR = 3;
+
+    /**
+     * Familias que se saltan al pasar de $actual (null = sin etapa) a la de $etapa. Sin etapa, el campo ya está
+     * plantado: no se pide preparación ni siembra. Si regresa a una etapa anterior no se salta ninguna.
+     *
+     * @return string[]
+     */
+    public static function familiasFaltantes(?string $actual, string $etapa): array
+    {
+        $hasta = array_search(self::familia($etapa), self::ORDEN_FAMILIAS, true);
+        $desde = array_search($actual === null ? 'siembra' : self::familia($actual), self::ORDEN_FAMILIAS, true);
+        return $hasta === false || $desde === false ? [] : array_slice(self::ORDEN_FAMILIAS, $desde + 1, max(0, $hasta - $desde - 1));
+    }
+
+    /**
+     * Las etapas de una siembra con $etapa desde $fecha; si después ya empezaba esa misma etapa, ese inicio se adelanta
+     * (no se repite).
+     */
+    public static function conEtapa(array $etapas, string $etapa, string $fecha): array
+    {
+        $limpias = [];
+        foreach (collect($etapas)->push(['etapa' => $etapa, 'fecha_desde' => $fecha])->sortBy('fecha_desde') as $e) {
+            $ultima = end($limpias);
+            if ($ultima && $ultima['etapa'] === $e['etapa']) {
+                continue;
+            }
+            $limpias[] = ['etapa' => $e['etapa'], 'fecha_desde' => $e['fecha_desde']];
+        }
+        return $limpias;
+    }
+
     /** Nombre de la siembra n (1 → "1ª siembra"). */
     public static function nombreSiembra(int $n): string
     {

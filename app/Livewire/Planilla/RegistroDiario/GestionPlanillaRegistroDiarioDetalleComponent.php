@@ -141,7 +141,7 @@ class GestionPlanillaRegistroDiarioDetalleComponent extends Component
                     ->whereIn('plan_det_men_id', array_filter(array_column($datos, 'plan_men_detalle_id')))
                     ->pluck('asistencia', 'plan_det_men_id');
                 $this->validarDiasFijos($datos);
-                // Etapas: labor que no cabe en la etapa de ningún grupo de hileras → no se guarda; de la etapa siguiente → "¿pasa de etapa?"
+                // Etapas: labor que no cabe en la etapa de ninguna siembra → panel para resolverlo; de la etapa siguiente → "¿pasa de etapa?"
                 $conEmpleado = $this->conPlanEmpleadoId($datos);
                 if (!$actividadesConfirmadas && $this->preguntarActividadesCampo($this->fecha, self::tramosDeFilas($conEmpleado, 'planilla', 'plan_empleado_id', $columnas),
                     array_values(array_unique(array_filter(array_column($conEmpleado, 'plan_empleado_id')))), [],

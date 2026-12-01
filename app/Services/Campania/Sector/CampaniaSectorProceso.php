@@ -210,7 +210,8 @@ class CampaniaSectorProceso
         $inicio = Carbon::parse($c->fecha_inicio)->toDateString();
         $usuario = auth()->user()?->name ?? 'Sistema';
         DB::transaction(function () use ($c, $origen, $motivo, $porque, $inicio, $usuario) {
-            foreach ($c->sectores()->orderBy('hilera_desde')->get()->values() as $k => $sector) {
+            // La base es la siembra más antigua, aunque no esté en las primeras hileras
+            foreach ($c->sectores()->orderBy('hilera_desde')->get()->sortBy('fecha_siembra')->values() as $k => $sector) {
                 if (!$sector->fecha_siembra) {
                     $sector->update(['siembra_id' => null]);
                     continue;
@@ -246,6 +247,28 @@ class CampaniaSectorProceso
                 AuditoriaServicio::registrar(Siembra::class, $huerfana->id, 'eliminar', $huerfana->toArray(), null,
                     "Ya no está en el mapa de etapas de {$c->nombre_campania} (campo {$c->campo})");
                 $huerfana->delete();
+            }
+        });
+    }
+
+    /**
+     * Se registró una plantación en Campo → Siembras: el mapa de las campañas que se plantaron con ella toma su fecha
+     * (antes se quedaba con la anterior). Solo cambia la fecha de siembra, no las etapas ni las hileras. Si el mapa
+     * tiene varias siembras no se toca: una persona decide cuál es.
+     */
+    public function actualizarPlantacion(Siembra $siembra): void
+    {
+        DB::transaction(function () use ($siembra) {
+            foreach (CampoCampania::where('campo', $siembra->campo_nombre)->whereNotNull('fecha_inicio')->get() as $c) {
+                if ($c->sectores()->count() !== 1 || Siembra::deCampania($c)?->id !== $siembra->id) {
+                    continue;
+                }
+                $antes = $this->resumen($this->consulta->sectores($c));
+                $c->sectores()->first()->update(['fecha_siembra' => $siembra->fecha_siembra]);
+                AuditoriaServicio::registrar(CampoCampania::class, $c->id, 'editar',
+                    ['siembras' => $antes], ['siembras' => $this->resumen($this->consulta->sectores($c))],
+                    "Mapa de etapas de {$c->nombre_campania} (campo {$c->campo}): fecha de siembra según Campo → Siembras");
+                $this->sincronizarRegistro($c, 'mapa');
             }
         });
     }
@@ -503,7 +526,7 @@ class CampaniaSectorProceso
         if (!$sectores) {
             throw new ErrorControlado('Debe haber al menos una siembra.');
         }
-        $inicio = Carbon::parse($c->fecha_inicio)->toDateString();
+        $minima = CampaniaSectorConsulta::fechaMinimaEtapas($c);
         $fin = $c->fecha_fin ? Carbon::parse($c->fecha_fin)->toDateString() : null;
         $varias = count($sectores) > 1;
         $limpios = [];
@@ -562,9 +585,9 @@ class CampaniaSectorProceso
                 } catch (\Throwable) {
                     throw new ErrorControlado("{$nombre}: falta la fecha de " . CampaniaSectorReglas::nombre($etapa) . '.');
                 }
-                if ($fecha < $inicio || ($fin && $fecha > $fin)) {
+                if ($fecha < $minima || ($fin && $fecha > $fin)) {
                     throw new ErrorControlado("{$nombre}: " . CampaniaSectorReglas::nombre($etapa) . ' empieza el ' . Carbon::parse($fecha)->format('d/m/Y')
-                        . ', fuera de la campaña (' . Carbon::parse($inicio)->format('d/m/Y') . ' a ' . ($fin ? Carbon::parse($fin)->format('d/m/Y') : 'hoy') . ').');
+                        . ', fuera de lo permitido en la campaña (' . Carbon::parse($minima)->format('d/m/Y') . ' a ' . ($fin ? Carbon::parse($fin)->format('d/m/Y') : 'hoy') . ').');
                 }
                 $etapas["{$etapa}|{$fecha}"] = ['etapa' => $etapa, 'fecha_desde' => $fecha];
             }

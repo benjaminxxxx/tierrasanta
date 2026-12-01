@@ -26,6 +26,31 @@ class CampaniaSectorConsulta
     }
 
     /**
+     * Desde cuándo puede empezar una etapa de la campaña: su inicio, porque antes era la campaña anterior. Si es la
+     * primera campaña del campo en el sistema (empresa nueva: todas empiezan el 01/09/2026), el campo pudo llegar con
+     * la etapa ya empezada (ej. infestado en julio) y se guarda su fecha real.
+     */
+    public static function fechaMinimaEtapas(CampoCampania $c): string
+    {
+        $inicio = Carbon::parse($c->fecha_inicio);
+        $hayAnterior = CampoCampania::where('campo', $c->campo)->where('id', '<>', $c->id)
+            ->whereDate('fecha_inicio', '<', $inicio->toDateString())->exists();
+        return ($hayAnterior ? $inicio : $inicio->copy()->subYears(CampaniaSectorReglas::ANIOS_ETAPA_ANTERIOR))->toDateString();
+    }
+
+    /** ¿Alguna siembra está en esa familia de etapas en la fecha? */
+    public static function cubre(array $sectores, string $fecha, string $familia): bool
+    {
+        foreach ($sectores as $s) {
+            $e = self::etapaEn($s['etapas'] ?? [], $fecha);
+            if ($e && CampaniaSectorReglas::familia($e) === $familia) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Labores de etapa registradas en la campaña (planilla y cuadrilla), una fila por día y labor.
      *
      * @return Collection<int, array{fecha:string, labor:int, nombre:string, etapa:string, familia:string, trabajadores:int}>
@@ -58,14 +83,15 @@ class CampaniaSectorConsulta
      * infestaciones del campo y cosechas que ingresaron (poda, mamá; pre-cosecha = cosecha de madres). Los lotes de
      * infestadores no cuentan: se registran con el campo que dio la mamá.
      *
+     * @param string|null $desde para mirar también antes del inicio (fechaMinimaEtapas)
      * @return Collection<int, array{fecha:string, etapa:string, inicia:bool}>
      */
-    public function eventosCochinilla(CampoCampania $c): Collection
+    public function eventosCochinilla(CampoCampania $c, ?string $desde = null): Collection
     {
         if (!$c->fecha_inicio) {
             return collect();
         }
-        $rango = [Carbon::parse($c->fecha_inicio)->toDateString(), self::fin($c)];
+        $rango = [$desde ?? Carbon::parse($c->fecha_inicio)->toDateString(), self::fin($c)];
         $infestaciones = DB::table('cochinilla_infestaciones')->where('campo_nombre', $c->campo)->whereBetween('fecha', $rango)
             ->get(['fecha', 'tipo_infestacion'])
             ->map(fn($i) => ['fecha' => Carbon::parse($i->fecha)->toDateString(),
@@ -150,15 +176,7 @@ class CampaniaSectorConsulta
      */
     public function fueraDeEtapa(array $sectores, Collection $registros): Collection
     {
-        return $registros->reject(function ($r) use ($sectores) {
-            foreach ($sectores as $s) {
-                $e = self::etapaEn($s['etapas'] ?? [], $r['fecha']);
-                if ($e && CampaniaSectorReglas::familia($e) === $r['familia']) {
-                    return true;
-                }
-            }
-            return false;
-        })->values();
+        return $registros->reject(fn($r) => self::cubre($sectores, $r['fecha'], $r['familia']))->values();
     }
 
     /** Sectores guardados de la campaña en el formato del editor. */
@@ -206,6 +224,9 @@ class CampaniaSectorConsulta
             }
             foreach ($etapas as $k => $e) {
                 $hasta = $etapas[$k + 1]['fecha_desde'] ?? null;
+                if ($hasta && $hasta <= $inicio) {
+                    continue; // terminó antes del inicio de la campaña
+                }
                 $izq = $pos($e['fecha_desde']);
                 $tramos[] = ['etapa' => $e['etapa'], 'desde' => $e['fecha_desde'], 'izq' => $izq, 'ancho' => max(0.5, ($hasta ? $pos($hasta) : 100) - $izq)];
             }

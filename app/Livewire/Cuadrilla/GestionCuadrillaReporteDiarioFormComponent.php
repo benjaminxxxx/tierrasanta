@@ -20,7 +20,7 @@ class GestionCuadrillaReporteDiarioFormComponent extends Component
     public $todosCuadrilleros = [];
     public $cuadrilleroSeleccionado;
     public $fecha;
-    protected $listeners = ['registrarReporteDiarioCuadrilla', 'guardarRegistroActividadesConfirmado'];
+    protected $listeners = ['registrarReporteDiarioCuadrilla', 'guardarRegistroActividadesConfirmado', 'etapasResueltas'];
     public function mount()
     {
         $todos = CuadrilleroServicio::getCuadrillerosCompleto();
@@ -83,6 +83,14 @@ class GestionCuadrillaReporteDiarioFormComponent extends Component
             return;
         }
         $this->guardarRegistroDiarioCuadrilla(true);
+    }
+
+    /** Se corrigió el mapa de etapas: se vuelve a guardar el formulario */
+    public function etapasResueltas(string $origen): void
+    {
+        if ($origen === 'guardarRegistroActividadesConfirmado' && $this->mostrarFormularioRegistroDiarioCuadrilla) {
+            $this->guardarRegistroDiarioCuadrilla();
+        }
     }
 
     public function guardarRegistroDiarioCuadrilla(bool $actividadesConfirmadas = false)

@@ -318,6 +318,10 @@
                 this.hot.updateSettings({ columns: this.generateColumns(this.totalActividades) });
                 this.hot.loadData(this.tableData);
             });
+            // Se corrigió el mapa de etapas: se vuelve a guardar lo que está en la tabla
+            this._quitarEtapas = Livewire.on('etapasResueltas', ({ origen }) => {
+                if (origen === 'guardarPlanillaActividadesConfirmado') this.guardar();
+            });
             this.initTable();
             // Al guardar cambian las ausencias (nuevas, "¿hasta cuándo?"): se vuelven a pintar comentarios y bloqueos
             $wire.$watch('ausencias', () => this.hot?.render());
@@ -358,6 +362,7 @@
             window.removeEventListener('beforeunload', this._alSalir);
             document.removeEventListener('livewire:navigate', this._alNavegar);
             if (typeof this._quitarListener === 'function') this._quitarListener();
+            this._quitarEtapas?.();
             // Al cambiar de día la tabla nueva puede iniciar antes de que esta se destruya: solo quitar la propia
             if (window.registroDiarioGuardia === this._guardia) delete window.registroDiarioGuardia;
             try { this.hot?.destroy(); } catch (e) { }

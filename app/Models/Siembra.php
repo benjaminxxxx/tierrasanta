@@ -27,6 +27,7 @@ class Siembra extends Model
         'tarjeta' => 'Agregada desde la tarjeta de la campaña',
         'mapa' => 'Agregada en el mapa de etapas',
         'horas' => 'Aceptada al registrar horas',
+        'etapas' => 'Agregada al resolver una etapa al registrar horas',
         'evaluacion' => 'Agregada al registrar una evaluación',
         'correccion' => 'Corrección de datos (observaciones del ingeniero)',
     ];
@@ -37,6 +38,7 @@ class Siembra extends Model
         'tarjeta' => 'agregada desde la tarjeta',
         'mapa' => 'agregada en el mapa de etapas',
         'horas' => 'aceptada al registrar horas',
+        'etapas' => 'agregada al resolver una etapa en las horas',
         'evaluacion' => 'agregada al registrar una evaluación',
         'correccion' => 'corregida por observaciones del ingeniero',
     ];
