@@ -2,6 +2,7 @@
 
 namespace App\Services\Planilla\RegistroDiario;
 
+use App\Services\Planilla\Jornada\PlanillaJornadaReglas;
 use App\Exceptions\SplitSuspensionRequeridaException;
 use App\Models\CampoCampania;
 use App\Models\Labores;
@@ -284,8 +285,9 @@ class PlanillaRegistroDiarioServicio
 
         return $datosProcesados;
     }*/
-    private function procesarDatos($datos, $totalActividades, $fecha): array
+    private function procesarDatos($datos, $totalActividades, $fecha, ?float $jornada = null): array
     {
+        $excesos = []; // trabajadores que pasan la jornada del día (se reportan todos juntos)
         $camposNormalizados = CampoServicio::obtenerMapaCamposNormalizados();
         $labores = Labores::pluck('codigo')->toArray();
         $laboresSuspension = app(PlanillaAsistenciaLaborConsulta::class)->asistenciaPorLabor();
@@ -380,7 +382,22 @@ class PlanillaRegistroDiarioServicio
                 }
                 $totalFinal = $sumaHorasTramos;
             } else {
-                $totalFinal = $informacion['total_horas'] ?? 0;
+                // Total borrado en la tabla (llegaba '' y la base lo rechazaba: tickets #1–#7): sin asistencia es 0; con
+                // un código (V, DM, LCG…) son las horas de ese código
+                $totalFinal = $informacion['total_horas'] ?? null;
+                if (!is_numeric($totalFinal)) {
+                    $horasCodigo ??= PlanTipoAsistencia::pluck('horas_jornal', 'codigo')->all();
+                    $totalFinal = $asistencia === '' ? 0 : (float) ($horasCodigo[$asistencia] ?? 0);
+                }
+            }
+            // Vigilancia: turnos largos, el total se escribe a mano y no tiene tope
+            $sinLimite = PlanillaJornadaReglas::sinLimite(array_column($tramos, 'codigo_labor'));
+            if ($asistencia === 'A' && $sinLimite && PlanillaJornadaReglas::horas($informacion['total_horas'] ?? '') > 0) {
+                $totalFinal = round(PlanillaJornadaReglas::horas($informacion['total_horas']), 2);
+            }
+            $horasDelDia = PlanillaJornadaReglas::horas($totalFinal);
+            if ($jornada !== null && !$sinLimite && $horasDelDia > $jornada + 0.001) {
+                $excesos[] = "{$fila} (" . PlanillaJornadaReglas::texto($horasDelDia) . ($asistencia !== 'A' ? " de {$asistencia}" : '') . ')';
             }
 
             $datosProcesados[] = [
@@ -391,6 +408,12 @@ class PlanillaRegistroDiarioServicio
             ];
         }
 
+        if ($excesos) {
+            throw new \App\Exceptions\ErrorControlado('No se guardó: la jornada del ' . Carbon::parse($fecha)->format('d/m/Y') . ' es de '
+                . PlanillaJornadaReglas::texto($jornada) . ' y pasan: ' . implode(', ', $excesos) . '. Corrige sus horas; si ese día la jornada '
+                . 'fue más larga, cámbiala en «Jornada del día», arriba de la tabla. La vigilancia (labor 95) no tiene tope.');
+        }
+
         // Se lanza al final, con TODOS los campos afectados en un solo mensaje
         if (!empty($camposSinCampaniaVigente)) {
             $campos = implode(', ', array_keys($camposSinCampaniaVigente));
@@ -399,14 +422,18 @@ class PlanillaRegistroDiarioServicio
 
         return $datosProcesados;
     }
-    public function guardarRegistrosDiarios($fecha, $datos, $totalActividades)
+    /**
+     * @param float|null $jornada tope de horas por trabajador (PlanillaJornadaConsulta); null = sin tope (riego guarda con
+     *                            su propio límite)
+     */
+    public function guardarRegistrosDiarios($fecha, $datos, $totalActividades, ?float $jornada = null)
     {
         // BDD de costos: regenerar la mano de obra de estas fechas al terminar la petición
         \App\Services\Costos\Consolidacion\BddManoObraServicio::registrarCambio($fecha);
         // Nunca leer menos tramos de los que traen datos: los de más se borraban sin aviso al guardar la fila
         $totalActividades = PlanillaRegistroDiarioReglas::totalActividades((int) $totalActividades, $datos);
         $this->validarContratos($fecha, $datos);
-        $datosLimpios = $this->procesarDatos($datos, $totalActividades, $fecha);
+        $datosLimpios = $this->procesarDatos($datos, $totalActividades, $fecha, $jornada);
 
         // Todo o nada: si falla una fila (p. ej. una suspensión que hay que partir) no queda medio día guardado
         \Illuminate\Support\Facades\DB::transaction(fn() => $this->guardarProcesados($fecha, $datosLimpios));

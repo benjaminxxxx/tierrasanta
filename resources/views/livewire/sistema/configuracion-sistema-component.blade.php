@@ -181,6 +181,24 @@
     </x-card>
     <x-card class="space-y-4 max-w-3xl">
         <div>
+            <h3 class="font-semibold text-foreground">Planilla: jornada del día</h3>
+            <p class="text-sm text-muted-foreground">
+                Horas máximas por trabajador en el registro diario de planilla, según el día de la semana. No se guarda a quien las pase
+                (asistencia, licencias con goce, AM, DM, vacaciones), salvo la vigilancia (labor 95). Para una fecha distinta se cambia en
+                el mismo registro diario («Jornada del día»).
+            </p>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+            @foreach (\App\Services\Planilla\Jornada\PlanillaJornadaReglas::DIAS as $dia => $nombre)
+                <div class="w-24">
+                    <x-input type="number" step="0.5" min="1" max="24" wire:model="jornadaSemana.{{ $dia }}" :label="$nombre" />
+                </div>
+            @endforeach
+            <x-button wire:click="guardarJornada"><i class="fa fa-save"></i> Guardar</x-button>
+        </div>
+    </x-card>
+    <x-card class="space-y-4 max-w-3xl">
+        <div>
             <h3 class="font-semibold text-foreground">Cuadrilla: grupos inactivos</h3>
             <p class="text-sm text-muted-foreground">
                 En Cuadrilla → Grupos se marca "Sin tramo" a los grupos que no están en ningún tramo desde hace más de estos meses (si nunca

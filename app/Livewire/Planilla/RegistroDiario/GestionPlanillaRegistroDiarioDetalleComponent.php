@@ -39,6 +39,9 @@ class GestionPlanillaRegistroDiarioDetalleComponent extends Component
     /** Trabajadores a los que se les puso otro código sobre una suspensión que sigue: ¿regresó, solo hoy o error? */
     public array $preguntasRegreso = [];
     public bool $mostrarPreguntaRegreso = false;
+    /** Jornada del día (tope de horas por trabajador): la del día de la semana o la cambiada para esta fecha */
+    public $jornada = 8;
+    public array $jornadaInfo = [];
     /** Filas de la carga inicial (solo para el primer render; no se guardan en el estado del componente). */
     protected array $empleadosIniciales = [];
     protected $listeners = ['actualizarListaPlanillaRegistroDiario' => 'recargarTabla', 'guardarPlanillaActividadesConfirmado'];
@@ -51,6 +54,27 @@ class GestionPlanillaRegistroDiarioDetalleComponent extends Component
         $this->empleadosIniciales = $this->filas();
         $this->totalActividades = PlanillaRegistroDiarioReglas::totalActividades($this->totalActividades, $this->empleadosIniciales);
         $this->cargarAusencias();
+        $this->cargarJornada();
+    }
+
+    private function cargarJornada(): void
+    {
+        $this->jornadaInfo = \App\Services\Planilla\Jornada\PlanillaJornadaConsulta::deFecha($this->fecha);
+        $this->jornada = $this->jornadaInfo['horas'];
+    }
+
+    /** Cambia la jornada solo para esta fecha (vacía: vuelve a la de su día de la semana). */
+    public function guardarJornada(): void
+    {
+        try {
+            $this->authorize(Permisos::PLANILLA_ACTIVIDAD_GESTIONAR);
+            app(\App\Services\Planilla\Jornada\PlanillaJornadaProceso::class)->guardarDia($this->fecha, $this->jornada);
+            $this->cargarJornada();
+            $this->alert('success', 'Jornada del ' . Carbon::parse($this->fecha)->format('d/m/Y') . ': ' . \App\Services\Planilla\Jornada\PlanillaJornadaReglas::texto($this->jornada) . '.');
+        } catch (\Throwable $th) {
+            $this->cargarJornada();
+            $this->errorAlert($th);
+        }
     }
 
     /** El mes se genera solo (orden del mes anterior, contratados nuevos al final): ya no hace falta "Actualizar contratados". */
@@ -150,7 +174,8 @@ class GestionPlanillaRegistroDiarioDetalleComponent extends Component
                 }
                 // Antes de guardar: quienes tenían una suspensión que sigue después de hoy y se les puso otro código
                 $interrumpidas = $this->suspensionesInterrumpidas($datos, $antes->all());
-                app(PlanillaRegistroDiarioServicio::class)->guardarRegistrosDiarios($this->fecha, $datos, $columnas);
+                app(PlanillaRegistroDiarioServicio::class)->guardarRegistrosDiarios($this->fecha, $datos, $columnas,
+                    \App\Services\Planilla\Jornada\PlanillaJornadaConsulta::horas($this->fecha));
                 $this->prepararPreguntaHasta($datos, $antes->all());
                 $this->prepararPreguntaRegreso($interrumpidas);
             }

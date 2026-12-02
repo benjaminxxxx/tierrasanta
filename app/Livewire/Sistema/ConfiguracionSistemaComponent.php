@@ -34,12 +34,15 @@ class ConfiguracionSistemaComponent extends Component
     /** @var array<int, mixed> días después de la infestación de la 1ª, 2ª… evaluación de infestación */
     public array $diasInfestacion = [];
     public bool $avisarInfestacionCerradas = false;
+    /** @var array<int, mixed> jornada de planilla por día de la semana (1 lunes … 7 domingo) */
+    public array $jornadaSemana = [];
     /** Datos de la empresa (encabezados de reportes y Excel) */
     public array $empresa = ['ruc' => '', 'razon_social' => '', 'establecimiento' => ''];
 
     public function mount(): void
     {
         $this->empresa = array_map(fn($v) => (string) $v, \App\Services\Sistema\Empresa\SistemaEmpresaProceso::datos());
+        $this->jornadaSemana = \App\Services\Planilla\Jornada\PlanillaJornadaConsulta::semana();
         $this->diasBrotes = CampaniaEtapaReglas::diasEvaluacionBrotes();
         $this->diasMaximo = CampaniaEtapaReglas::diasMaximoSugerencia();
         $this->diasInfestacion = CampaniaEtapaReglas::diasEvaluacionInfestacion();
@@ -157,6 +160,17 @@ class ConfiguracionSistemaComponent extends Component
         \App\Services\Cochinilla\Recuperacion\CochinillaRecuperacionReglas::guardarFactorSeco($this->factorSeco);
         $this->resetErrorBag();
         $this->alert('success', 'Recuperación de cochinilla: configuración guardada.');
+    }
+
+    public function guardarJornada(): void
+    {
+        try {
+            app(\App\Services\Planilla\Jornada\PlanillaJornadaProceso::class)->guardarSemana($this->jornadaSemana);
+            $this->jornadaSemana = \App\Services\Planilla\Jornada\PlanillaJornadaConsulta::semana();
+            $this->alert('success', 'Jornada de planilla guardada. Las fechas cambiadas en el registro diario se mantienen.');
+        } catch (\Throwable $e) {
+            $this->errorAlert($e);
+        }
     }
 
     public function guardarGruposCuadrilla(): void

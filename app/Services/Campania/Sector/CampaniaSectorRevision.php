@@ -62,7 +62,7 @@ class CampaniaSectorRevision
             $trabajadoresNuevos[$campo][(int) $codigo][($t['origen'] ?? 'planilla') . '|' . ($t['trabajador_id'] ?? uniqid())] = true;
         }
         if (!$nuevas) {
-            return [];
+            return ['avances' => [], 'conflictos' => []];
         }
 
         // Lo que ese día ya estaba registrado (todo) y lo que queda tras guardar (sin los trabajadores que se reemplazan)

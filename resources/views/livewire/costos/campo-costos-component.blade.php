@@ -125,7 +125,12 @@
         <x-table>
             <x-slot name="thead">
                 <x-tr>
-                    <x-th>Fecha</x-th>
+                    <x-th>
+                        <button type="button" wire:click="cambiarOrdenFecha" class="inline-flex items-center gap-1 uppercase hover:underline"
+                            title="{{ $ordenFecha === 'asc' ? 'Ver lo más reciente primero' : 'Ver lo más antiguo primero' }}">
+                            Fecha <i class="fa {{ $ordenFecha === 'asc' ? 'fa-arrow-up' : 'fa-arrow-down' }} text-[10px]"></i>
+                        </button>
+                    </x-th>
                     <x-th>Tipo</x-th>
                     <x-th>Campaña</x-th>
                     <x-th>Campo</x-th>

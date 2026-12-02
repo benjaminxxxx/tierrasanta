@@ -90,6 +90,13 @@
             </x-flex>
             @can(\App\Constants\Permisos::PLANILLA_ACTIVIDAD_GESTIONAR)
                 <x-flex>
+                    {{-- Tope de horas por trabajador (vigilancia, 95, no tiene) --}}
+                    <label class="flex items-center gap-2 text-sm text-graphite"
+                        title="Nadie puede pasar estas horas (asistencia, licencias, AM, DM, vacaciones), salvo vigilancia (95). Se cambia solo para esta fecha; la de cada día de la semana está en Sistema → Configuración.">
+                        Jornada del día
+                        <x-input type="number" step="0.5" min="1" max="24" wire:model="jornada" wire:change="guardarJornada" class="!h-9 !w-20 text-right tabular-nums" />
+                        <span class="text-xs text-pewter">h{{ ($jornadaInfo['cambiada'] ?? false) ? ' · cambiada (normal: ' . \App\Services\Planilla\Jornada\PlanillaJornadaReglas::texto($jornadaInfo['semana']) . ')' : '' }}</span>
+                    </label>
                     <span class="text-sm text-graphite tabular-nums" x-text="totalActividades + (totalActividades === 1 ? ' tramo' : ' tramos')"></span>
                     <x-button @click="agregarTramo">
                         <i class="fa fa-plus"></i> Agregar tramo
@@ -285,6 +292,9 @@
         totalActividadesGuardado: @json((int) $totalActividades),
         campos: @json($campos),
         tipoAsistenciasHoras: @json($tipoAsistenciasHoras),
+        // Tope de horas por trabajador; la vigilancia (95) no tiene y su total se escribe a mano
+        jornada: @json((float) $jornada),
+        laboresSinLimite: @json(\App\Services\Planilla\Jornada\PlanillaJornadaReglas::LABORES_SIN_LIMITE),
         tipoAsistenciasCodigos: @json($tipoAsistenciasCodigos),
         isDark: JSON.parse(localStorage.getItem('darkMode') ?? 'false'),
         // Estado local del navegador (antes viajaba al servidor en cada petición)
@@ -325,6 +335,8 @@
             this.initTable();
             // Al guardar cambian las ausencias (nuevas, "¿hasta cuándo?"): se vuelven a pintar comentarios y bloqueos
             $wire.$watch('ausencias', () => this.hot?.render());
+            // Otra jornada del día: se vuelven a marcar los totales que la pasan
+            $wire.$watch('jornadaInfo', (info) => { this.jornada = Number(info?.horas ?? this.jornada); this.hot?.render(); });
 
             // Para los botones de fuera de la tabla (fecha, Gestionar lista, Enviar reporte…)
             this._guardia = (accion, alCancelar = null) => this.pedirGuardia(accion, alCancelar);
@@ -559,7 +571,7 @@
                     }
 
                     if (this.instance.colToProp(col) === 'total_horas') {
-                        const bloqueado = ['A', 'LSG', 'F'].includes(rowData.asistencia) || rowData.nombres == 'CUADRILLA';
+                        const bloqueado = (['A', 'LSG', 'F'].includes(rowData.asistencia) && !self.sinLimite(rowData)) || rowData.nombres == 'CUADRILLA';
                         cellProperties.readOnly = bloqueado;
                         cellProperties.className = bloqueado ? '!bg-muted !text-center font-bold' : '!text-center font-bold';
                     }
@@ -609,6 +621,14 @@
                 filtersPlugin.addCondition(1, 'eq', [asistenciaQuery]);
             }
             filtersPlugin.filter();
+        },
+
+        // ¿La fila tiene vigilancia (sin tope de horas)?
+        sinLimite(fila) {
+            for (let n = 1; n <= this.totalActividades; n++) {
+                if (this.laboresSinLimite.includes(parseInt(fila?.[`labor_${n}`], 10))) return true;
+            }
+            return false;
         },
 
         timeToMinutes(time) {
@@ -727,10 +747,16 @@
                 readOnly: true,
                 title: 'TOTAL',
                 className: '!text-center font-bold text-lg',
-                renderer: function (hotInstance, td, row, col, prop, value, cellProperties) {
-                    Handsontable.renderers.TextRenderer.apply(this, arguments);
+                renderer: (hotInstance, td, row, col, prop, value, cellProperties) => {
+                    Handsontable.renderers.TextRenderer(hotInstance, td, row, col, prop, value, cellProperties);
                     const cero = value === '00:00' || value === '0' || value === '0.00' || value === '00.00' || value === null || value === 0;
                     td.classList.add(cero ? '!text-red-600' : '!text-green-600', 'font-bold');
+                    // Pasa la jornada del día: no se podrá guardar
+                    const fila = hotInstance.getSourceDataAtRow(hotInstance.toPhysicalRow(row)) || {};
+                    const pasa = !this.sinLimite(fila) && this.timeToMinutes(String(value ?? '')) > Math.round(this.jornada * 60);
+                    td.classList.toggle('!bg-red-50', pasa);
+                    td.classList.toggle('dark:!bg-red-400/10', pasa);
+                    td.title = pasa ? `Pasa la jornada del día (${this.jornada} h): no se podrá guardar` : (this.sinLimite(fila) ? 'Vigilancia: sin tope, puedes escribir el total' : '');
                 }
             }, {
                 data: 'total_bono',

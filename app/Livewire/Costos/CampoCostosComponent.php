@@ -32,6 +32,8 @@ class CampoCostosComponent extends Component
     public $filtroCampo = null;
     public $campaniasDelCampo = [];
     public $filtro = '';
+    /** Orden por fecha: lo más reciente primero (Flavia, 02/12/2026), o lo más antiguo */
+    public string $ordenFecha = 'desc';
     public $reporteFileCampania = null;
     public function mount()
     {
@@ -167,6 +169,12 @@ class CampoCostosComponent extends Component
     }
 
 
+    public function cambiarOrdenFecha(): void
+    {
+        $this->ordenFecha = $this->ordenFecha === 'asc' ? 'desc' : 'asc';
+        $this->resetPage();
+    }
+
     public function aplicarFiltro()
     {
         $this->resetPage();
@@ -174,7 +182,7 @@ class CampoCostosComponent extends Component
    
     public function render()
     {
-        $resumenes = $this->consultaFiltrada()->orderBy('fecha')->orderBy('origen_tipo')->paginate(25);
+        $resumenes = $this->consultaFiltrada()->orderBy('fecha', $this->ordenFecha === 'asc' ? 'asc' : 'desc')->orderBy('origen_tipo')->paginate(25);
 
         // Totales de TODO lo filtrado (no solo la página visible)
         $totales = $this->consultaFiltrada()
