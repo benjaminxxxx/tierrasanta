@@ -172,7 +172,9 @@ class CampaniaRegistroImpactoConsulta
             }
         }
         // Campañas históricas: los datos vienen en la propia ficha (cosecha, infestación, evaluaciones del Excel)
-        $ficha = collect(self::CAMPOS_FICHA)->filter(fn($col) => filled($campania->getAttribute($col)))->count();
+        // Lo guardado en la tabla: algunos campos tienen un cálculo que da 0 aunque estén vacíos (cosch_total_*), y con
+        // eso ninguna campaña recién creada se podía eliminar (B7 T.2026, 02/12/2026)
+        $ficha = collect(self::CAMPOS_FICHA)->filter(fn($col) => filled($campania->getRawOriginal($col)) && (float) $campania->getRawOriginal($col) != 0.0)->count();
         if ($ficha > 0) {
             $resultado['datos llenados en la ficha (infestación, cosecha, evaluaciones…)'] = $ficha;
         }
