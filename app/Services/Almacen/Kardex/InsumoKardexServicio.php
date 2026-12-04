@@ -301,17 +301,12 @@ class InsumoKardexServicio
         if (!empty($filters['filtroProducto'])) {
             $buscar = $filters['filtroProducto'];
 
-            $query->whereHas('producto', function ($q) use ($buscar) {
-                $q->whereRaw("
-            CONCAT(
-                TRIM(nombre_comercial),
-                IF(ingrediente_activo IS NOT NULL AND ingrediente_activo != '',
-                    CONCAT(' - ', TRIM(ingrediente_activo)),
-                    ''
-                )
-            ) LIKE ?
-        ", ["%{$buscar}%"]);
-            });
+            // Por el nombre del producto; el ingrediente activo solo si ningún nombre coincide (Flavia, 04/12/2026: buscar
+            // "bamectin" traía también VERTIMEC, cuyo ingrediente es ABAMECTINA)
+            $porNombre = fn($q) => $q->where('nombre_comercial', 'like', "%{$buscar}%");
+            $hayNombre = (clone $query)->whereHas('producto', $porNombre)->exists();
+            $query->whereHas('producto', $hayNombre ? $porNombre
+                : fn($q) => $q->where('ingrediente_activo', 'like', "%{$buscar}%"));
         }
 
         if (!empty($filters['filtroAnio'])) {

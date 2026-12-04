@@ -369,11 +369,22 @@
             this.filteredData = [...this.tableData];
             this.filteredCount = this.filteredData.length;
             this.initTable();
+            this._alRedimensionar = () => this.hot?.updateSettings({ height: this.alturaTabla() });
+            window.addEventListener('resize', this._alRedimensionar);
             Livewire.on('regenerarTablaKardex', ({ movimientos }) => {
 
                 this.tableData = movimientos;
                 this.hot.loadData(this.tableData);
             });
+        },
+
+        destroy() {
+            window.removeEventListener('resize', this._alRedimensionar);
+        },
+
+        // Alto de la pantalla menos la franja de filtros (al bajar hasta ellos, la tabla ocupa el resto)
+        alturaTabla() {
+            return Math.max(320, window.innerHeight - 170);
         },
 
         initTable() {
@@ -431,6 +442,8 @@
                     ],
                 ],
                 width: '100%',
+                // Scroll propio con la altura de la pantalla: los encabezados (2 niveles) quedan fijos y los filtros, arriba
+                height: this.alturaTabla(),
                 licenseKey: 'non-commercial-and-evaluation',
                 // Clic derecho → "Calcular Suma de Selección": cantidades y costos totales de entradas y salidas, por fecha
                 sumadorSeleccion: {
