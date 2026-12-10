@@ -114,6 +114,15 @@
 
                         if (!['edit', 'CopyPaste.paste', 'Autofill.fill'].includes(source)) return;
 
+                        // Producto con un solo uso: se pone ese uso si la fila aún no tiene uno (se puede cambiar)
+                        for (const [row, prop, , nuevo] of changes) {
+                            if (prop !== 'producto_id' || !nuevo || this.hot.getDataAtRowProp(row, 'uso_id')) continue;
+                            const producto = this.listaProductos.find(p => String(p.id) === String(nuevo));
+                            if (producto?.uso_unico && this.hot.propToCol('uso_id') !== undefined) {
+                                this.hot.setDataAtRowProp(row, 'uso_id', producto.uso_unico, 'usoAutomatico');
+                            }
+                        }
+
                         const columnasRelevantes = new Set(['producto_id', 'cantidad',
                             'tipo_kardex'
                         ]);

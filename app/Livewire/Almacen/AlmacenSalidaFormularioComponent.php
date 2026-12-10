@@ -110,8 +110,11 @@ class AlmacenSalidaFormularioComponent extends Component
             ->map(fn($p) => ['id' => $p->nombre, 'label' => $p->nombre])
             ->toArray();
 
-        $this->listaProductos = Producto::deTipo($this->tipo)->get()
-            ->map(fn($p) => ['id' => $p->id, 'label' => $p->nombre_comercial])
+        // uso_unico: si el producto tiene un solo uso (Productos → Usos), la columna USO se llena sola al elegirlo y se
+        // puede cambiar (Flavia, 09/12/2026). Con varios usos se elige a mano.
+        $this->listaProductos = Producto::deTipo($this->tipo)->with('usos:id')->get()
+            ->map(fn($p) => ['id' => $p->id, 'label' => $p->nombre_comercial,
+                'uso_unico' => $p->usos->count() === 1 ? $p->usos->first()->id : null])
             ->toArray();
 
         if ($this->tipo === 'combustible') {
@@ -123,17 +126,10 @@ class AlmacenSalidaFormularioComponent extends Component
         }
 
 
-        // Un solo query para TODOS los productos de este tipo, agrupado por producto_id.
-        // Evita el N+1 de preguntar usos fila por fila en el frontend.
-        // La etiqueta combina nombre + descripción para que el autocomplete
-        // permita buscar escribiendo cualquiera de los dos.
-        $this->listaUsos = InsUso::get()
-            ->map(fn($u) => [
-                'id' => $u->id,
-                'label' => $u->descripcion
-                    ? "{$u->nombre} — {$u->descripcion}"
-                    : $u->nombre,
-            ])
+        // Solo el nombre del uso (Flavia, 10/12/2026: con la descripción la celda quedaba muy larga). Los nombres no se
+        // repiten, así que identifican al uso; la descripción se ve en Productos → Usos.
+        $this->listaUsos = InsUso::orderBy('nombre')->get()
+            ->map(fn($u) => ['id' => $u->id, 'label' => $u->nombre])
             ->toArray();
     }
     /*
