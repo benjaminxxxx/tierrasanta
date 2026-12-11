@@ -110,19 +110,38 @@ class CochinillaLoteProceso
         ))->values()->all();
     }
 
-    /** Registra en la auditoría del ingreso el cambio de su venteado o filtrado. */
-    public static function auditarProceso(int $ingresoId, int $lote, string $que, array $antes, array $despues, string $motivo): void
+    /**
+     * ¿Lo nuevo conserva todo lo registrado y solo suma filas? (otro día de venteado o filtrado del mismo lote: no es
+     * una corrección y no pide motivo, Flavia 11/12/2026). Compara las líneas de lineasVenteado / lineasFiltrado.
+     */
+    public static function soloAgrega(array $antes, array $despues): bool
+    {
+        if (count($despues) <= count($antes)) {
+            return false;
+        }
+        foreach ($antes as $linea) {
+            $i = array_search($linea, $despues, true);
+            if ($i === false) {
+                return false;
+            }
+            unset($despues[$i]);
+        }
+        return true;
+    }
+
+    /** Registra en la auditoría del ingreso el cambio de su venteado o filtrado (sin motivo: solo se agregaron filas). */
+    public static function auditarProceso(int $ingresoId, int $lote, string $que, array $antes, array $despues, ?string $motivo): void
     {
         $clave = mb_strtolower($que);
         $accion = empty($despues) ? 'eliminar' : 'editar';
-        $verbo = empty($despues) ? 'eliminado' : 'editado';
+        $verbo = empty($despues) ? 'eliminado' : ($motivo ? 'editado' : 'con filas agregadas');
         AuditoriaServicio::registrar(
             modelo: CochinillaIngreso::class,
             modeloId: $ingresoId,
             accion: $accion,
             antes: [$clave => $antes],
             despues: $accion === 'editar' ? [$clave => $despues] : null,
-            observacion: mb_substr("{$que} del lote {$lote} {$verbo}. Motivo: {$motivo}", 0, 255),
+            observacion: mb_substr("{$que} del lote {$lote} {$verbo}" . ($motivo ? ". Motivo: {$motivo}" : ''), 0, 255),
         );
     }
 

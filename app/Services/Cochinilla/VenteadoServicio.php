@@ -62,9 +62,9 @@ class VenteadoServicio
                 throw new ErrorControlado('No hay datos para registrar.');
             }
             $cambia = $antes && $antes !== $despues;
-            if ($cambia) {
-                $motivo = CochinillaLoteProceso::exigirMotivo($motivo);
-            }
+            // Agregar filas (otro día de proceso) no pide motivo; corregir o quitar lo registrado sí
+            $motivo = $cambia && !CochinillaLoteProceso::soloAgrega($antes, $despues)
+                ? CochinillaLoteProceso::exigirMotivo($motivo) : null;
 
             if ($ingreso) {
                 $ingreso->venteados()->delete();

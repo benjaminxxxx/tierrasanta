@@ -53,7 +53,7 @@
                     <x-input type="text" wire:model="motivo" class="w-full"
                         label="Motivo del cambio (obligatorio si corriges o eliminas lo registrado)"
                         placeholder="Ej. se digitó mal la 2da del 12/03" />
-                    <p class="text-xs text-muted-foreground mt-1">El filtrado de este lote ya estaba registrado: el antes y después, quién lo cambió y este motivo quedan en la auditoría. Para eliminarlo, borra todas las filas y guarda.</p>
+                    <p class="text-xs text-muted-foreground mt-1">El filtrado de este lote ya estaba registrado. Para agregar otro día de proceso no hace falta motivo; si corriges o eliminas, el antes y después, quién lo cambió y el motivo quedan en la auditoría. Para eliminarlo, borra todas las filas y guarda.</p>
                 </div>
             @endif
             </div>
