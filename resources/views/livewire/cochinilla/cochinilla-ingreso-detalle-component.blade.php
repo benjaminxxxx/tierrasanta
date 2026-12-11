@@ -15,8 +15,8 @@
             @if ($editandoExistente && $step > 1)
                 <div class="mb-4 rounded-lg border border-amber-400 bg-amber-50 dark:bg-amber-900/20 p-3">
                     <x-input type="text" wire:model="motivoEdicion" error="motivoEdicion" class="w-full"
-                        label="Motivo de la edición (obligatorio para guardar cambios)" placeholder="Ej. se digitó mal el peso del sublote 2" />
-                    <p class="text-xs text-muted-foreground mt-1">Este lote ya estaba registrado: el cambio, quién lo hizo y este motivo quedan en la auditoría.</p>
+                        label="Motivo de la corrección (solo si cambias o quitas algo ya registrado)" placeholder="Ej. se digitó mal el peso del sublote 2" />
+                    <p class="text-xs text-muted-foreground mt-1">Para agregar otra recogida no hace falta motivo. Todo cambio, quién lo hizo y el motivo quedan en la auditoría.</p>
                 </div>
             @endif
 

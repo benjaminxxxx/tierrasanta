@@ -30,7 +30,10 @@ class CochinillaIngresoDetalleComponent extends Component
     // Contexto cargado / en edición
     public $cochinillaIngreso; // instancia de CochinillaIngreso o null si es nuevo
     public $esNuevo = false;
-    /** Se abrió un ingreso ya registrado: cualquier cambio pide motivo y queda en auditoría */
+    /**
+     * Se abrió un ingreso ya registrado. Corregir o quitar lo ya registrado pide motivo; agregar recogidas nuevas
+     * (sublotes al final, Flavia 11/12/2026: un campo grande se cosecha en 2 o 3 días) no. Todo queda en la auditoría.
+     */
     public bool $editandoExistente = false;
     public string $motivoEdicion = '';
 
@@ -189,10 +192,10 @@ class CochinillaIngresoDetalleComponent extends Component
         if (!$this->campania) {
             return $this->errorAlert('No hay campañas disponibles para este campo y fecha.');
         }
-        if (!$this->motivoValido()) {
+        $antes = $this->cochinillaIngreso?->only(self::CAMPOS_AUDITADOS);
+        if (!$this->motivoValido($this->datosCambian($antes))) {
             return;
         }
-        $antes = $this->cochinillaIngreso?->only(self::CAMPOS_AUDITADOS);
 
         // Lote ya registrado: se actualiza tal cual (puede cambiar su n° si se digitó mal)
         if ($this->editandoExistente && $this->cochinillaIngreso) {
@@ -266,10 +269,11 @@ class CochinillaIngresoDetalleComponent extends Component
         if (!$this->cochinillaIngreso) {
             return;
         }
-        if (!$this->motivoValido()) {
+        $sublotesAntes = $this->sublotesParaAuditoria();
+        $soloAgrega = $this->soloAgregaSublotes($datos);
+        if (!$this->motivoValido(!$soloAgrega)) {
             return;
         }
-        $sublotesAntes = $this->sublotesParaAuditoria();
 
         DB::beginTransaction();
 
@@ -324,7 +328,10 @@ class CochinillaIngresoDetalleComponent extends Component
 
             $this->cochinillaIngreso->update($actualizacion);
             $this->cochinillaIngreso->refresh();
-            $this->auditar(['sublotes' => $sublotesAntes], ['sublotes' => $this->sublotesParaAuditoria()], 'Sublotes');
+            $sublotesDespues = $this->sublotesParaAuditoria();
+            if ($sublotesDespues !== $sublotesAntes) {
+                $this->auditar(['sublotes' => $sublotesAntes], ['sublotes' => $sublotesDespues], $soloAgrega ? 'Recogida agregada' : 'Sublotes');
+            }
 
             $this->alert('success', 'Registro exitoso');
             $this->dispatch('detalleIngresoAgregado');
@@ -342,15 +349,53 @@ class CochinillaIngresoDetalleComponent extends Component
     /** Campos del lote que se comparan en la auditoría al editar. */
     private const CAMPOS_AUDITADOS = ['lote', 'campo', 'area', 'campo_campania_id', 'observacion', 'fecha'];
 
-    /** Al editar un ingreso ya registrado el motivo es obligatorio. */
-    private function motivoValido(): bool
+    /** Al corregir o quitar algo de un ingreso ya registrado el motivo es obligatorio. */
+    private function motivoValido(bool $hayCorreccion = true): bool
     {
-        if (!$this->editandoExistente || mb_strlen(trim($this->motivoEdicion)) >= 5) {
+        if (!$this->editandoExistente || !$hayCorreccion || mb_strlen(trim($this->motivoEdicion)) >= 5) {
+            $this->resetErrorBag('motivoEdicion'); // el aviso de un intento anterior ya no corresponde
             return true;
         }
         $this->addError('motivoEdicion', 'Indica por qué editas este ingreso (mínimo 5 letras).');
         $this->errorAlert('Este ingreso ya estaba registrado: escribe el motivo de la edición antes de guardar.');
         return false;
+    }
+
+    /** ¿Cambian los datos del lote (n°, campo, área, campaña, observación, fecha) respecto de lo registrado? */
+    private function datosCambian(?array $antes): bool
+    {
+        if (!$antes) {
+            return false;
+        }
+        $dia = fn($f) => $f ? \Illuminate\Support\Carbon::parse($f)->toDateString() : null;
+        return (int) $antes['lote'] !== (int) $this->loteNuevo
+            || (string) $antes['campo'] !== (string) $this->campoSeleccionado
+            || round((float) $antes['area'], 4) !== round((float) $this->area, 4)
+            || (int) $antes['campo_campania_id'] !== (int) $this->campania?->id
+            || (string) $antes['observacion'] !== (string) $this->observacionSeleccionada
+            || $dia($antes['fecha']) !== $dia($this->fecha);
+    }
+
+    /**
+     * ¿Las filas que se guardan dejan iguales todos los sublotes ya registrados (mismo orden, fecha, kilos y
+     * observación) y solo suman recogidas al final? Entonces no es una corrección y no pide motivo.
+     */
+    private function soloAgregaSublotes(array $datos): bool
+    {
+        $registrados = $this->cochinillaIngreso->detalles()->orderBy('id')->get(['fecha', 'total_kilos', 'observacion'])
+            ->map(fn($d) => [\Illuminate\Support\Carbon::parse($d->fecha)->toDateString(), round((float) $d->total_kilos, 2), (string) $d->observacion])
+            ->all();
+        $filas = [];
+        foreach ($datos as $value) {
+            if (empty($value['fecha']) || empty($value['total_kilos']) || empty($value['observacion'])) {
+                continue;
+            }
+            $fecha = FormatoHelper::parseFecha($value['fecha']);
+            if ($fecha) {
+                $filas[] = [\Illuminate\Support\Carbon::parse($fecha)->toDateString(), round((float) $value['total_kilos'], 2), (string) $value['observacion']];
+            }
+        }
+        return count($filas) >= count($registrados) && array_slice($filas, 0, count($registrados)) === $registrados;
     }
 
     private function sublotesParaAuditoria(): array
@@ -370,8 +415,9 @@ class CochinillaIngresoDetalleComponent extends Component
             }
             return;
         }
+        $motivo = trim($this->motivoEdicion);
         \App\Services\Reporte\AuditoriaServicio::registrar(CochinillaIngreso::class, $this->cochinillaIngreso->id, 'editar', $antes, $despues,
-            mb_substr("{$que} del lote {$lote}. Motivo: " . trim($this->motivoEdicion), 0, 255));
+            mb_substr("{$que} del lote {$lote}" . ($motivo !== '' ? ". Motivo: {$motivo}" : ''), 0, 255));
     }
 
 
