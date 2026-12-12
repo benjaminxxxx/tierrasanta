@@ -37,6 +37,11 @@
                     </tbody>
                 </table>
             </x-success>
+            <div class="mt-2 text-right">
+                <button type="button" class="text-sm text-graphite underline hover:text-ink" wire:click="agregarVenteado">Elegir otro lote</button>
+            </div>
+            @else
+                @include('livewire.cochinilla.partials.selector-lote', ['proceso' => 'venteado'])
             @endif
             
             <ul class="space-y-1 text-gray-500 list-disc list-inside dark:text-gray-400 mt-4">

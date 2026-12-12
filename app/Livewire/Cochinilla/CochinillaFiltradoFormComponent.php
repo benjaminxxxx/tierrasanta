@@ -10,7 +10,7 @@ use Livewire\Component;
 
 class CochinillaFiltradoFormComponent extends Component
 {
-    use LivewireAlert, \App\Traits\HandlesAlerts;
+    use LivewireAlert, \App\Traits\HandlesAlerts, \App\Livewire\Traits\ConSelectorLoteCochinilla;
     public $mostrarFormulario = false;
     public $cochinillaIngreso;
     public $idTable;
@@ -45,6 +45,12 @@ class CochinillaFiltradoFormComponent extends Component
             $this->errorAlert($e, 'Error al guardar');
         }
     }
+    /** Elegido en la lista de lotes del campo y mes: el formulario queda con ese lote. */
+    protected function abrirConLote(int $ingresoId): void
+    {
+        $this->agregarFiltrado($ingresoId);
+    }
+
     public function agregarFiltrado($ingresoId = null)
     {
         $this->motivo = '';
@@ -57,6 +63,7 @@ class CochinillaFiltradoFormComponent extends Component
             }
         }else{
             $this->cochinillaIngreso = null;
+            $this->reiniciarSelectorLote();
             $this->dispatch('cargarDataFiltrado', []);
         }
         $this->mostrarFormulario = true;
