@@ -6,6 +6,11 @@ use App\Models\AlmacenProductoSalida;
 use App\Models\DistribucionCombustible;
 use App\Models\Maquinaria;
 use App\Services\Almacen\DistribucionCombustibleServicio;
+use App\Services\Almacen\Distribucion\AlmacenDistribucionPendienteConsulta;
+use App\Services\Almacen\Distribucion\AlmacenDistribucionVinculoProceso;
+use App\Services\Almacen\Distribucion\AlmacenDistribucionVinculoReglas;
+use App\Constants\Permisos;
+use Illuminate\Support\Facades\Gate;
 use App\Traits\ListasComunes\HstListas;
 use App\Traits\Selectores\ConSelectorMes;
 use Jantinnerezo\LivewireAlert\LivewireAlert;
@@ -26,6 +31,12 @@ class DistribucionCombustibleComponent extends Component
     public ?string $filtroMaquinariaId = null;
     public ?string $filtroCampo        = null;
     public $respetarSalida = false;
+
+    // Distribuciones sin salida (su salida se eliminó o reemplazó): nunca se esconden, se enlazan o se eliminan con motivo
+    public array $pendientes = [];
+    public array $pendientesPorMes = [];
+    public array $salidaElegida = [];   // id distribución => id salida
+    public string $motivoPendientes = '';
     protected $listeners = ['confirmarEliminarDistribucion','distribucionGuardada'=>'generarDistribucion'];
 
     public function mount(): void
@@ -156,6 +167,77 @@ class DistribucionCombustibleComponent extends Component
         }
 
         $this->filas = $filas;
+        $this->cargarPendientes();
+    }
+
+    // ─── DISTRIBUCIONES SIN SALIDA ─────────────────────────────────────────
+
+    private function cargarPendientes(): void
+    {
+        $this->pendientesPorMes = AlmacenDistribucionPendienteConsulta::porMes();
+        $this->pendientes = AlmacenDistribucionPendienteConsulta::delMes((int) $this->anio, (int) $this->mes);
+        $this->salidaElegida = collect($this->pendientes)->mapWithKeys(fn($p) => [$p['id'] => $p['sugerida']])->all();
+    }
+
+    public function irAMesPendiente(string $mes): void
+    {
+        [$anio, $m] = array_map('intval', explode('-', $mes));
+        $this->anio = $anio;
+        $this->mes = $m;
+        $this->refrescarSessionMesAnio();
+    }
+
+    public function asignarPendiente(int $id): void
+    {
+        try {
+            Gate::authorize(Permisos::INSUMO_DISTRIBUCION_GESTIONAR);
+            $salidaId = (int) ($this->salidaElegida[$id] ?? 0);
+            if (!$salidaId) {
+                throw new \App\Exceptions\ErrorControlado('Elige la salida a la que pertenece.');
+            }
+            AlmacenDistribucionVinculoProceso::asignar([$id], $salidaId);
+            $this->alert('success', 'Distribución enlazada');
+            $this->generarDistribucion();
+        } catch (\Throwable $e) {
+            $this->errorAlert($e);
+        }
+    }
+
+    public function enlazarSeguras(): void
+    {
+        try {
+            Gate::authorize(Permisos::INSUMO_DISTRIBUCION_GESTIONAR);
+            $n = AlmacenDistribucionVinculoProceso::vincularSeguras((int) $this->anio, (int) $this->mes, 'Enlazada desde Distribución de combustible');
+            $this->alert('success', "{$n} distribución(es) enlazada(s)");
+            $this->generarDistribucion();
+        } catch (\Throwable $e) {
+            $this->errorAlert($e);
+        }
+    }
+
+    public function eliminarPendiente(int $id): void
+    {
+        $this->eliminarPendientesIds([$id]);
+    }
+
+    public function eliminarDuplicados(): void
+    {
+        $ids = collect($this->pendientes)->where('estado', AlmacenDistribucionVinculoReglas::DUPLICADO)->pluck('id')->all();
+        $this->eliminarPendientesIds($ids);
+    }
+
+    private function eliminarPendientesIds(array $ids): void
+    {
+        try {
+            Gate::authorize(Permisos::INSUMO_DISTRIBUCION_GESTIONAR);
+            // Solo pendientes: las enlazadas se eliminan desde su salida
+            $ids = collect($this->pendientes)->whereIn('id', $ids)->pluck('id')->all();
+            $n = AlmacenDistribucionVinculoProceso::eliminar($ids, $this->motivoPendientes);
+            $this->alert('success', "{$n} distribución(es) eliminada(s)");
+            $this->generarDistribucion();
+        } catch (\Throwable $e) {
+            $this->errorAlert($e);
+        }
     }
 
     

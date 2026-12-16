@@ -39,6 +39,9 @@ class AlmacenSalidaFormularioComponent extends Component
 
     public array $stocksProductos = [];
 
+    // Filas en espera de confirmar que las salidas que cambian de máquina llevan sus distribuciones a la máquina nueva
+    public array $filasPorConfirmar = [];
+
     protected $listeners = [
         'abrirFormularioSalida' => 'abrir',
     ];
@@ -184,12 +187,21 @@ class AlmacenSalidaFormularioComponent extends Component
      * Guarda todo el grid completo (crear + editar + eliminar-por-vaciado, tal
      * como ya lo resuelve guardarSalidaMasiva leyendo el campo 'id' de cada fila).
      */
-    public function guardarSalida(array $data): void
+    #[\Livewire\Attributes\On('confirmarCambioMaquina')]
+    public function confirmarCambioMaquina(): void
+    {
+        if ($this->filasPorConfirmar) {
+            $this->guardarSalida($this->filasPorConfirmar, true);
+        }
+    }
+
+    public function guardarSalida(array $data, bool $cambioMaquinaConfirmado = false): void
     {
         try {
             $almacen = AlmacenPrincipalServicio::obtenerAlmacenPrincipal();
             
-            $resultados = app(AlmacenServicio::class)->guardarSalidaMasiva($data, $this->tipo, $almacen->id);
+            $resultados = app(AlmacenServicio::class)->guardarSalidaMasiva($data, $this->tipo, $almacen->id, $cambioMaquinaConfirmado);
+            $this->filasPorConfirmar = [];
 
             $partes = [];
             if ($resultados['creados'] > 0)
@@ -200,6 +212,11 @@ class AlmacenSalidaFormularioComponent extends Component
                 $partes[] = "{$resultados['eliminados']} eliminados";
 
             $this->alert('success', count($partes) ? implode(', ', $partes) : 'Sin cambios');
+
+            // Distribuciones de combustible que quedaron sin salida: nunca se pierden, se deciden en su pantalla
+            if (!empty($resultados['distribuciones_pendientes'])) {
+                $this->alert('warning', "Hay {$resultados['distribuciones_pendientes']} distribución(es) de combustible sin salida: revísalas en Distribución de combustible.", ['timer' => 8000]);
+            }
 
             // Toma la fecha de la primera fila con datos para saber a qué mes/año
             // saltar en la Lista — puede diferir del mes que se estaba viendo
@@ -219,6 +236,21 @@ class AlmacenSalidaFormularioComponent extends Component
                         return ['producto_id' => $f['producto_id'], 'anio' => $fecha ? (int) substr($fecha, 0, 4) : $this->anio, 'tipo' => $f['tipo_kardex'] ?? null];
                     })->values()->all());
             }
+        } catch (\App\Exceptions\SalidaCambiaMaquinaConDistribuciones $e) {
+            $this->filasPorConfirmar = $data;
+            $items = collect($e->cambios)->map(fn($c) => '<li>' . e($c['fecha']) . ': <b>' . e($c['de']) . '</b> → <b>' . e($c['a']) . '</b> · '
+                . $c['distribuciones'] . ' distribución(es)</li>')->implode('');
+            $this->confirm('¿Cambiar la máquina?', [
+                'html' => '<div class="text-left text-sm"><p class="text-graphite">Estas salidas ya tienen distribuciones. Si confirmas, '
+                    . 'las distribuciones también pasan a la máquina nueva; si no, no se guarda nada.</p>'
+                    . '<ul class="mt-2 max-h-48 list-disc space-y-0.5 overflow-y-auto pl-5 text-ink">' . $items . '</ul></div>',
+                'icon' => 'question',
+                'showCancelButton' => true,
+                'confirmButtonText' => 'Sí, cambiar la máquina',
+                'cancelButtonText' => 'Cancelar',
+                'onConfirmed' => 'confirmarCambioMaquina',
+                'timer' => null,
+            ]);
         } catch (\Throwable $e) {
             $this->errorAlert($e);
         }

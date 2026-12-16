@@ -116,9 +116,12 @@ class CochinillaRecuperacionConsulta
             ->where('fecha', '>=', $inicio)->where('fecha', '<=', $limite)
             ->when($siguiente, fn($q) => $q->where('fecha', '<', $siguiente))
             ->orderBy('fecha')->orderBy('lote')
+            ->withSum('filtrados as kg_primera', 'primera')->withCount('filtrados')
             ->get(['id', 'lote', 'fecha', 'campo', 'observacion', 'total_kilos', 'campania_origen_id']);
         $factor = CochinillaRecuperacionReglas::factorSeco();
-        $kgRecuperados = (float) $ingresos->sum('total_kilos');
+        // Lo recuperado es la cochinilla lista para venta: la 1ra del filtrado de cada lote (Flavia, 13/12/2026), no
+        // el peso de campo. Un lote aún sin filtrar no suma hasta que se filtre.
+        $kgRecuperados = (float) $ingresos->sum('kg_primera');
         $cerrada = $cerradas->get("{$origen}|{$inicio}");
         $dias = (int) Carbon::parse($fin)->diffInDays(now()->startOfDay());
         $campania = $this->origen->campaniaParaOrigen($origen, $fin);
@@ -141,6 +144,7 @@ class CochinillaRecuperacionConsulta
             'porcentaje_recuperado' => $kgMadres > 0 ? round($kgRecuperados / ($kgMadres / $factor) * 100, 1) : null,
             'ingresos' => $ingresos->map(fn($i) => [
                 'id' => $i->id, 'lote' => $i->lote, 'fecha' => Carbon::parse($i->fecha)->toDateString(), 'kg' => (float) $i->total_kilos,
+                'kg_primera' => $i->filtrados_count ? round((float) $i->kg_primera, 2) : null,
                 'tipo' => $i->observacion,
             ])->all(),
             'cerrada' => $cerrada ? ['en' => $cerrada->cerrada_en, 'por' => $cerrada->cerradaPor?->name, 'nota' => $cerrada->nota] : null,

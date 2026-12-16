@@ -28,7 +28,7 @@
                 </div>
 
                 <x-input id="costo_dia_sugerido" type="number" label="Costo Día Sugerido (*)" step="0.01"
-                    class="w-full" error="costo_dia_sugerido" wire:model="costo_dia_sugerido" />
+                    class="w-full" error="costo_dia_sugerido" wire:model.live.debounce.500ms="costo_dia_sugerido" />
 
                 <div>
                     <x-input id="costo_dia_maximo" type="number" label="Costo máximo por día (opcional)" step="0.01"
@@ -86,6 +86,44 @@
                     <option value="mensual">Mensual</option>
                 </x-select>
             </form>
+
+            {{-- El costo del panel solo se copia al agregar el grupo a una semana: aquí se aplica a los días ya registrados --}}
+            @php $resumen = $this->resumenAplicar(); @endphp
+            @if ($resumen && ($resumen['cambian'] || $resumen['sin_costo_antes']))
+                <div class="mt-4 space-y-2 rounded-[10px] border border-mist bg-fog px-3 py-3 text-[13px] text-graphite">
+                    <label class="flex items-start gap-2 text-ink">
+                        <input type="checkbox" wire:model.live="aplicarADias" class="mt-0.5 rounded border-mist text-carmin focus:ring-carmin/25">
+                        <span>
+                            Aplicar <b>S/ {{ number_format((float) $costo_dia_sugerido, 2) }}</b> también a los días ya registrados del grupo
+                        </span>
+                    </label>
+                    <div class="flex flex-wrap items-center gap-2 pl-6">
+                        <span>Desde</span>
+                        <input type="date" wire:model.live="aplicarDesde"
+                            class="rounded-[6px] border-mist bg-transparent py-1 text-[13px] focus:border-carmin focus:ring-carmin/25">
+                        @if ($resumen['cambian'])
+                            <span class="tabular-nums">
+                                cambian <b>{{ $resumen['cambian'] }}</b> día(s)
+                                ({{ \Carbon\Carbon::parse($resumen['desde'])->format('d/m/Y') }} al {{ \Carbon\Carbon::parse($resumen['hasta'])->format('d/m/Y') }}{{ $resumen['sin_costo'] ? ', ' . $resumen['sin_costo'] . ' sin costo' : '' }})
+                            </span>
+                        @else
+                            <span>desde esa fecha ya está todo con este costo</span>
+                        @endif
+                    </div>
+                    <p class="pl-6 text-xs text-pewter">
+                        No cambia los días con algún pago ni lo personalizado por cuadrillero.
+                        @if ($resumen['pagados']) Se saltan {{ $resumen['pagados'] }} día(s) con pagos. @endif
+                    </p>
+                    @if ($resumen['sin_costo_antes'])
+                        <p class="pl-6 text-amber-700 dark:text-amber-400">
+                            <i class="fa fa-triangle-exclamation"></i>
+                            Antes de esa fecha hay {{ $resumen['sin_costo_antes'] }} día(s) con cuadrilleros y sin costo del grupo
+                            (desde el {{ \Carbon\Carbon::parse($resumen['primer_sin_costo'])->format('d/m/Y') }}).
+                            <button type="button" class="underline underline-offset-2" wire:click="$set('aplicarDesde', '{{ $resumen['primer_sin_costo'] }}')">Incluirlos</button>
+                        </p>
+                    @endif
+                </div>
+            @endif
         </x-slot>
 
         <x-slot name="footer">

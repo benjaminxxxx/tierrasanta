@@ -24,7 +24,8 @@ use RuntimeException;
  *    Las filas sin totales de entradas/salidas quedan como "sin movimientos" y no se procesan.
  * 2. procesar(fila): busca el producto por nombre; busca (o crea) el kardex del año y tipo; importa SOLO la hoja de
  *    ese código con el mismo importador del detalle del kardex (sin previsualizar: confirma directo). El importador
- *    borra antes las compras, salidas y movimientos del kardex en el año. Luego regenera el kardex.
+ *    reemplaza las compras y movimientos del kardex en el año; las salidas las concilia (conserva las que siguen,
+ *    con sus distribuciones). Luego regenera el kardex.
  * 3. reemplazarArchivo(): se corrige el macro y se sube otra vez; se conserva el estado de cada fila para
  *    reprocesar solo las que fallaron (o cualquiera).
  */
@@ -192,7 +193,10 @@ class AlmacenKardexCargaProceso
 
             $detalle->fill(['compras' => $resultado['comprasCreadas'], 'salidas' => $resultado['salidasCreadas']]);
             return $this->terminar($detalle, KardexCargaDetalle::EXITO,
-                ($creado ? 'Kardex creado. ' : '') . "Importado y regenerado: {$resultado['comprasCreadas']} compra(s), {$resultado['salidasCreadas']} salida(s)." . $avisos);
+                ($creado ? 'Kardex creado. ' : '') . "Importado y regenerado: {$resultado['comprasCreadas']} compra(s), {$resultado['salidasCreadas']} salida(s)"
+                . " ({$resultado['salidasConservadas']} conservadas, {$resultado['salidasEliminadas']} ya no estaban en el Excel)."
+                . ($resultado['distribucionesPendientes'] ? " Hay {$resultado['distribucionesPendientes']} distribución(es) de combustible sin salida: revísalas en Distribución de combustible." : '')
+                . $avisos);
         } catch (ValidationException $e) {
             return $this->terminar($detalle, KardexCargaDetalle::ERROR, implode(' ', $e->validator->errors()->all()));
         } catch (\Throwable $e) {

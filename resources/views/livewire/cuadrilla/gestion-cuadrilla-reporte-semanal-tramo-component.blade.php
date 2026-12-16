@@ -107,7 +107,14 @@
 
             return { grupos, filaTotales };
         },
+        alturaTabla() {
+            return Math.max(320, window.innerHeight - 170);
+        },
         initTable() {
+            if (!this._alRedimensionar) {
+                this._alRedimensionar = () => this.hot?.updateSettings({ height: this.alturaTabla() });
+                window.addEventListener('resize', this._alRedimensionar);
+            }
 
             if (this.hot) {
                 this.hot.destroy();
@@ -145,6 +152,8 @@
                 rowHeaders: true,
                 columns: this.generarColumnasDinamicas(),
                 width: '100%',
+                // Alto de la pantalla con su propio scroll: la barra horizontal y los totales quedan a la vista
+                height: this.alturaTabla(),
                 stretchH: 'all',
                 filters: true,
                 rowHeaders: false,

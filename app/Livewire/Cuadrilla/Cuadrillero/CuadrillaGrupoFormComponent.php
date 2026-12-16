@@ -4,8 +4,10 @@ namespace App\Livewire\Cuadrilla\Cuadrillero;
 
 use App\Models\CuaGrupo;
 use App\Services\Cuadrilla\Grupo\CuadrillaGrupoReglas;
+use App\Services\Cuadrilla\Grupo\CuadrillaGrupoCostoProceso;
 use App\Services\Cuadrilla\GrupoServicio;
 use Exception;
+use Illuminate\Support\Facades\DB;
 use Jantinnerezo\LivewireAlert\LivewireAlert;
 use Livewire\Component;
 
@@ -20,6 +22,10 @@ class CuadrillaGrupoFormComponent extends Component
     public $modalidad_pago = 'semanal';
     public $costo_dia_sugerido;
     public $costo_dia_maximo;
+
+    // Aplicar el costo a los días ya registrados del grupo (el panel solo se copia al agregar el grupo a una semana)
+    public bool $aplicarADias = true;
+    public ?string $aplicarDesde = null;
     protected $listeners = ['registrarGrupo','editarGrupo'];
 
     public function registrarGrupo()
@@ -39,6 +45,8 @@ class CuadrillaGrupoFormComponent extends Component
             $this->modalidad_pago = $grupo->modalidad_pago;
             $this->costo_dia_sugerido = $grupo->costo_dia_sugerido;
             $this->costo_dia_maximo = $grupo->costo_dia_maximo;
+            $this->aplicarDesde = CuadrillaGrupoCostoProceso::fechaSugerida($codigo);
+            $this->aplicarADias = true;
             $this->mostrarFormularioGrupoCuadrilla = true;
         }else{
             $this->errorAlert('El grupo ha dejado de existir');
@@ -79,8 +87,15 @@ class CuadrillaGrupoFormComponent extends Component
         ];
 
         try {
-            GrupoServicio::guardarGrupo($data, $this->grupoId);
-            $this->alert('success', $this->grupoId ? 'Grupo actualizado' : 'Grupo registrado');
+            $aplicados = DB::transaction(function () use ($data) {
+                GrupoServicio::guardarGrupo($data, $this->grupoId);
+                if ($this->grupoId && $this->aplicarADias && $this->aplicarDesde && (float) $data['costo_dia_sugerido'] > 0) {
+                    return CuadrillaGrupoCostoProceso::aplicar($data['codigo'], (float) $data['costo_dia_sugerido'], $this->aplicarDesde);
+                }
+                return 0;
+            });
+            $this->alert('success', ($this->grupoId ? 'Grupo actualizado' : 'Grupo registrado')
+                . ($aplicados ? ". Costo aplicado a {$aplicados} día(s) ya registrados." : ''));
             $this->resetForm();
             $this->mostrarFormularioGrupoCuadrilla = false;
             $this->dispatch('grupoRegistrado', $data);
@@ -99,8 +114,21 @@ class CuadrillaGrupoFormComponent extends Component
         $existentes = CuaGrupo::withTrashed()->where('codigo', '!=', (string) $this->grupoId)->pluck('codigo')->all();
         $this->codigo = CuadrillaGrupoReglas::sugerirCodigo($this->nombre, $this->modalidad_pago, $existentes);
     }
+    /** Qué días cambian si se aplica el costo (para el aviso del formulario). */
+    public function resumenAplicar(): ?array
+    {
+        if (!$this->grupoId || !is_numeric($this->costo_dia_sugerido) || (float) $this->costo_dia_sugerido <= 0 || !$this->aplicarDesde) {
+            return null;
+        }
+        $r = CuadrillaGrupoCostoProceso::resumen($this->grupoId, (float) $this->costo_dia_sugerido, $this->aplicarDesde);
+        $antes = array_filter(CuadrillaGrupoCostoProceso::diasSinCosto($this->grupoId), fn($f) => $f < $this->aplicarDesde);
+        $r['sin_costo_antes'] = count($antes);
+        $r['primer_sin_costo'] = $antes ? min($antes) : null;
+        return $r;
+    }
     public function resetForm(){
-        $this->reset(['grupoId','nombre','codigo','color','costo_dia_sugerido','costo_dia_maximo']);
+        $this->reset(['grupoId','nombre','codigo','color','costo_dia_sugerido','costo_dia_maximo','aplicarDesde']);
+        $this->aplicarADias = true;
         $this->modalidad_pago = 'semanal';
     }
     public function render()

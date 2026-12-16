@@ -227,10 +227,11 @@
                 themeName: this.isDark ? 'ht-theme-main-dark' : 'ht-theme-main',
                 rowHeaders: true,
                 columns: this.generarColumnasDinamicas(),
-                // Sin scroll propio: la tabla toma el ancho de todas sus columnas (ajustarAncho) y
-                // se mueve con el scroll horizontal de la página, pegado a la base.
+                // Alto de la pantalla con su propio scroll: la barra horizontal queda a la vista (antes había que bajar
+                // hasta el final para mover a la derecha) y GRUPO / Trabajador quedan fijos al ir hasta TOTAL y DEBE.
                 width: '100%',
-                height: 'auto',
+                height: this.alturaTabla(),
+                fixedColumnsLeft: 2,
                 renderAllColumns: true,
                 manualColumnResize: false,
                 manualRowResize: true,
@@ -252,6 +253,10 @@
             this.hot.render();
             this.aplicarFiltro();
             this.ajustarAncho();
+            if (!this._alRedimensionar) {
+                this._alRedimensionar = () => this.ajustarAncho();
+                window.addEventListener('resize', this._alRedimensionar);
+            }
 
             window.addEventListener('beforeunload', (event) => {
                 if (this.hasUnsavedChanges) {
@@ -262,20 +267,15 @@
                 }
             });
         },
-        /**
-         * Ancho de la tabla = suma de sus columnas (+ encabezado de filas). Así Handsontable no
-         * crea scroll horizontal propio y la tabla desborda la tarjeta: la mueve el scroll de la página.
-         */
+        /** Alto de la tabla: el de la pantalla (mínimo 320 px), para que sus barras de scroll queden a la vista. */
+        alturaTabla() {
+            return Math.max(320, window.innerHeight - 170);
+        },
+        /** Reajusta la tabla al cambiar columnas o el tamaño de la ventana (ancho de la tarjeta, alto de la pantalla). */
         ajustarAncho() {
             requestAnimationFrame(() => {
                 if (!this.hot) return;
-                let ancho = 0;
-                for (let c = 0; c < this.hot.countCols(); c++) {
-                    ancho += this.hot.getColWidth(c) || 0;
-                }
-                const encabezadoFilas = this.hot.rootElement.querySelector('.ht_clone_inline_start .htCore th, .ht_clone_left .htCore th');
-                ancho += encabezadoFilas ? encabezadoFilas.offsetWidth : 50;
-                this.hot.updateSettings({ width: Math.ceil(ancho) + 2 });
+                this.hot.updateSettings({ height: this.alturaTabla() });
             });
         },
         filtroActivo() {
@@ -512,6 +512,7 @@
         },
         destroy() {
             this._quitarEtapas?.();
+            if (this._alRedimensionar) window.removeEventListener('resize', this._alRedimensionar);
         }
 
     }));

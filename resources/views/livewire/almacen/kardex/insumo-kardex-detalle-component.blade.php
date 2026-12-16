@@ -247,13 +247,31 @@
                     {{-- ── SALIDAS ────────────────────────────────────── --}}
                     <div>
                         <h4 class="text-sm font-bold uppercase text-muted-foreground mb-2">
-                            Salidas — {{ $datosImportacionKardex['salidas']['actuales']->count() }} actuales (se eliminarán)
+                            Salidas — {{ $datosImportacionKardex['salidas']['actuales']->count() }} actuales
                             vs {{ count($datosImportacionKardex['salidas']['propuestas']) }} propuestas
                         </h4>
+                        @php $conc = $datosImportacionKardex['salidas']['conciliacion'] ?? null; @endphp
+                        @if ($conc)
+                            {{-- Las salidas se concilian por identidad física (fecha, destino, cantidad): las que siguen conservan lo que cuelga de ellas --}}
+                            <div class="mb-2 rounded-[10px] border border-mist bg-fog px-3 py-2 text-[13px] text-graphite">
+                                <span class="tabular-nums"><b>{{ $conc['conservadas'] }}</b> se conservan</span> ·
+                                <span class="tabular-nums"><b>{{ $conc['nuevas'] }}</b> nuevas</span> ·
+                                <span class="tabular-nums"><b>{{ $conc['eliminadas'] }}</b> ya no están en el Excel (se eliminan)</span>
+                                @if ($conc['distribuciones_afectadas'])
+                                    <p class="mt-1 text-amber-700 dark:text-amber-400">
+                                        <i class="fa fa-triangle-exclamation"></i>
+                                        {{ $conc['distribuciones_afectadas'] }} distribución(es) de combustible de
+                                        {{ $conc['salidas_con_distribuciones_afectadas'] }} salida(s) que cambian: pasarán a la salida
+                                        equivalente (p. ej. la misma en el otro kardex) o quedarán por enlazar en Distribución de
+                                        combustible. No se pierden.
+                                    </p>
+                                @endif
+                            </div>
+                        @endif
                         <div class="grid grid-cols-2 gap-4">
 
                             <div class="border rounded-lg overflow-hidden">
-                                <div class="bg-red-500/10 text-red-600 text-xs font-bold px-3 py-1.5">Actual — se eliminará
+                                <div class="bg-red-500/10 text-red-600 text-xs font-bold px-3 py-1.5">Actual
                                 </div>
                                 <div class="max-h-56 overflow-y-auto">
                                     <table class="w-full text-xs">
@@ -326,9 +344,9 @@
                     </div>
 
                     <p class="text-xs text-amber-600 bg-amber-500/10 border border-amber-500/30 rounded-lg p-3">
-                        Al aceptar, se eliminarán todos los registros actuales de compras y salidas de este producto
-                        para el año {{ $insumoKardex->anio }} ({{ $insumoKardex->tipo }}), y serán reemplazados
-                        íntegramente por los datos propuestos del Excel.
+                        Al aceptar, las compras de este producto para el año {{ $insumoKardex->anio }} ({{ $insumoKardex->tipo }})
+                        se reemplazan por las del Excel. Las salidas se comparan una por una (fecha, destino y cantidad): las
+                        que siguen se conservan con sus distribuciones, las nuevas se crean y las que ya no están se eliminan.
                     </p>
                 </div>
             @endif

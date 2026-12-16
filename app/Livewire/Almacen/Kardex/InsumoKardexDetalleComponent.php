@@ -118,7 +118,7 @@ class InsumoKardexDetalleComponent extends Component
     public function confirmarImportacionKardex()
     {
         try {
-            app(InsumoKardexImportarServicio::class)->confirmarImportacion(
+            $resultado = app(InsumoKardexImportarServicio::class)->confirmarImportacion(
                 $this->datosImportacionKardex,
                 $this->insumoKardex
             );
@@ -127,6 +127,9 @@ class InsumoKardexDetalleComponent extends Component
             $this->obtenerMovimientos();
             $this->cerrarModalImportacionKardex();
             $this->alert('success', 'Compras y Salidas cargados desde el kardex correctamente.');
+            if (!empty($resultado['distribucionesPendientes'])) {
+                $this->alert('warning', "Hay {$resultado['distribucionesPendientes']} distribución(es) de combustible sin salida: revísalas en Distribución de combustible.", ['timer' => 8000]);
+            }
         } catch (\Throwable $th) {
             $this->errorAlert($th);
         }

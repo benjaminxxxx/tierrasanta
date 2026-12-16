@@ -11,6 +11,7 @@ use App\Models\InsResFertilizanteCampania;
 use App\Models\Producto;
 use App\Models\ProductoNutriente;
 use App\Services\Almacen\DistribucionCombustibleServicio;
+use App\Services\Almacen\Distribucion\AlmacenDistribucionVinculoProceso;
 use App\Services\Almacen\StockService;
 use Auth;
 use Carbon\Carbon;
@@ -41,6 +42,9 @@ class AlmacenServicio
             if ($salidas->isEmpty()) {
                 throw new Exception("No se encontraron los registros seleccionados.");
             }
+
+            // Sus distribuciones de combustible pasan a la salida equivalente o quedan pendientes: nunca se pierden
+            AlmacenDistribucionVinculoProceso::liberar($salidas->pluck('id')->all(), 'Salida eliminada' . ($motivo ? ": " . trim($motivo) : ''));
 
             foreach ($salidas as $salida) {
                 // 1. Auditoría
@@ -221,10 +225,17 @@ class AlmacenServicio
 
        return $resultados;
    }*/
-    public function guardarSalidaMasiva(array $filas, string $tipo, int $almacenId): array
+    /**
+     * $cambioMaquinaConfirmado: la persona ya confirmó que las salidas que cambian de máquina llevan sus distribuciones
+     * a la máquina nueva (si no, y alguna tiene distribuciones, se lanza SalidaCambiaMaquinaConDistribuciones).
+     */
+    public function guardarSalidaMasiva(array $filas, string $tipo, int $almacenId, bool $cambioMaquinaConfirmado = false): array
     {
-        $resultados = ['creados' => 0, 'actualizados' => 0, 'eliminados' => 0, 'pendientes_reconciliacion' => 0];
+        $resultados = ['creados' => 0, 'actualizados' => 0, 'eliminados' => 0];
         $esCombustible = $tipo === 'combustible';
+        if ($esCombustible) {
+            AlmacenDistribucionVinculoProceso::exigirConfirmacionCambioMaquina($filas, $cambioMaquinaConfirmado);
+        }
         $idsSalidasParaReconciliar = [];
 
         DB::transaction(function () use ($filas, $tipo, $almacenId, &$resultados, &$idsSalidasParaReconciliar, $esCombustible) {
@@ -249,6 +260,7 @@ class AlmacenServicio
                     if ($id) {
                         $salida = AlmacenProductoSalida::findOrFail($id);
 
+                        AlmacenDistribucionVinculoProceso::liberar([$salida->id], 'Salida eliminada en la tabla de salidas');
                         $this->stockService->revertirMovimientosDeOrigen(AlmacenProductoSalida::class, $salida->id);
 
                         AuditoriaServicio::registrar(
@@ -368,6 +380,9 @@ class AlmacenServicio
                         $this->stockService->marcarMovimientoModificado(AlmacenProductoSalida::class, $salida->id);
                     }
                     $salida->update(array_merge($datos, ['editado_por' => $usuarioId]));
+                    if ($cambiaMaquinaria) {
+                        AlmacenDistribucionVinculoProceso::moverAMaquinaDeSalida($salida, 'Salida editada');
+                    }
 
                     AuditoriaServicio::registrar(
                         modelo: AlmacenProductoSalida::class,
@@ -430,11 +445,11 @@ class AlmacenServicio
             }
         });
 
-        if ($esCombustible && !empty($idsSalidasParaReconciliar)) {
-            $reconciliacion = app(DistribucionCombustibleServicio::class)
-                ->reconciliarPorSalidas(array_unique($idsSalidasParaReconciliar));
-
-            $resultados['pendientes_reconciliacion'] = count($reconciliacion['pendientesManual'] ?? []);
+        // Distribuciones sin salida (su salida se eliminó o reemplazó) que ahora tienen una salida SEGURA. Reemplaza al
+        // antiguo reconciliarPorSalidas, que enlazaba por fecha igual sin ver dudas ni reingresos (podía duplicar).
+        if ($esCombustible) {
+            $resultados['distribuciones_enlazadas'] = AlmacenDistribucionVinculoProceso::vincularSeguras(origen: 'Enlace automático al guardar salidas');
+            $resultados['distribuciones_pendientes'] = \App\Models\DistribucionCombustible::whereNull('almacen_producto_salida_id')->count();
         }
 
         return $resultados;
@@ -1152,6 +1167,7 @@ class AlmacenServicio
             throw new Exception('No existe el Registro');
         }
 
+        AlmacenDistribucionVinculoProceso::liberar([$registro->id], 'Salida eliminada');
         $registro->delete();
     }
 }

@@ -582,6 +582,9 @@ class GestionCuadrillaReporteSemanalTramoComponent extends Component
     }
     public function render()
     {
-        return view('livewire.cuadrilla.gestion-cuadrilla-reporte-semanal-tramo-component');
+        return view('livewire.cuadrilla.gestion-cuadrilla-reporte-semanal-tramo-component', [
+            // Días con cuadrilleros y sin costo del grupo: solo cuenta lo personalizado (caso CSJOYA, 23/11–05/12)
+            'gruposSinCosto' => $this->tramoLaboral ? \App\Services\Cuadrilla\Grupo\CuadrillaGrupoConsulta::sinCostoEnTramo($this->tramoLaboral->id) : [],
+        ]);
     }
 }

@@ -25,6 +25,18 @@
     </div>
 </x-flex>
 
+@if (!empty($gruposSinCosto))
+    <div class="rounded-[10px] bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-400/10 dark:text-amber-300" role="alert">
+        <p class="font-medium"><i class="fa fa-triangle-exclamation"></i> Hay días sin costo del grupo: ahí solo cuenta lo personalizado</p>
+        <ul class="mt-1 space-y-0.5 text-amber-700 dark:text-amber-400">
+            @foreach ($gruposSinCosto as $g)
+                <li><b>{{ $g['nombre'] }}</b> ({{ $g['codigo'] }}): {{ implode(', ', $g['dias']) }}</li>
+            @endforeach
+        </ul>
+        <p class="mt-1 text-xs">Ponles costo en "Asignar costos" de esta semana, o edita el grupo en Cuadrilla → Grupos y marca "aplicar a los días ya registrados".</p>
+    </div>
+@endif
+
 <div wire:ignore class="mt-5">
     <div x-ref="tableContainerSemana"></div>
 </div>

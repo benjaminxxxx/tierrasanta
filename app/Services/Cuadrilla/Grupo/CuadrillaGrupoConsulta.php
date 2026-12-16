@@ -172,4 +172,26 @@ class CuadrillaGrupoConsulta
         }
         return $datos;
     }
+
+    /**
+     * Grupos de un tramo con días que tienen cuadrilleros registrados pero sin costo del grupo (jornal vacío o 0): esos
+     * días solo cuentan lo personalizado. Para el aviso del reporte semanal.
+     *
+     * @return array<int, array{codigo:string, nombre:string, dias:string[]}>
+     */
+    public static function sinCostoEnTramo(int $tramoId): array
+    {
+        return DB::table('cuad_registros_diarios as r')
+            ->leftJoin('cuad_costos_diarios_grupos as c', fn($j) => $j->on('c.codigo_grupo', '=', 'r.codigo_grupo')->on('c.fecha', '=', 'r.fecha'))
+            ->join('cuad_grupos as g', 'g.codigo', '=', 'r.codigo_grupo')
+            ->where('r.tramo_laboral_id', $tramoId)
+            ->where(fn($q) => $q->whereNull('c.jornal')->orWhere('c.jornal', '<=', 0))
+            ->selectRaw('r.codigo_grupo as codigo, g.nombre, r.fecha')
+            ->distinct()->orderBy('r.codigo_grupo')->orderBy('r.fecha')
+            ->get()
+            ->groupBy('codigo')
+            ->map(fn($g, $codigo) => ['codigo' => $codigo, 'nombre' => $g->first()->nombre,
+                'dias' => $g->pluck('fecha')->map(fn($f) => \Carbon\Carbon::parse($f)->format('d/m'))->all()])
+            ->values()->all();
+    }
 }

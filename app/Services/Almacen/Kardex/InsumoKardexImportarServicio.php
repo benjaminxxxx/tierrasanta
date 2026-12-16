@@ -22,6 +22,10 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use App\Services\Almacen\CompraService;
 use App\Services\Almacen\StockService;
+use App\Services\Almacen\Distribucion\AlmacenDistribucionVinculoProceso;
+use App\Services\Almacen\Salida\AlmacenSalidaConciliacionReglas;
+use App\Models\DistribucionCombustible;
+use App\Services\Reporte\AuditoriaServicio;
 
 class InsumoKardexImportarServicio
 {
@@ -109,6 +113,7 @@ class InsumoKardexImportarServicio
             'salidas' => [
                 'actuales' => $this->obtenerSalidasActuales($insumoKardex),
                 'propuestas' => $salidasPropuestas,
+                'conciliacion' => $this->resumenConciliacion($insumoKardex, $salidasPropuestas),
             ],
         ];
     }
@@ -120,7 +125,14 @@ class InsumoKardexImportarServicio
 
             $insumoKardex->movimientos()->delete();
 
-            $this->eliminarSalidasExistentes($insumoKardex);
+            // Las salidas NO se borran y recrean: se concilian por identidad física (producto, fecha, destino,
+            // cantidad). La que sigue en el Excel conserva su id y lo que cuelga de ella (distribuciones de combustible).
+            $propuestas = $datosPropuestos['salidas']['propuestas'];
+            $plan = $this->planSalidas($insumoKardex, $propuestas);
+            $origen = 'Importación del kardex ' . $insumoKardex->tipo . ' ' . $insumoKardex->anio . ' de ' . ($insumoKardex->producto?->nombre_comercial ?? '');
+            AlmacenDistribucionVinculoProceso::liberar($plan['dudosas'], $origen . ' (salidas iguales, no se sabe cuál sigue)', dudosa: true);
+            AlmacenDistribucionVinculoProceso::liberar($plan['eliminar'], $origen);
+            $this->eliminarSalidas($plan['eliminar'], $origen);
             $this->eliminarComprasExistentes($insumoKardex);
 
             if ($datosPropuestos['saldo_inicial']['propuesto']) {
@@ -134,9 +146,13 @@ class InsumoKardexImportarServicio
                 $comprasCreadas += $this->insertarGrupoCompra($grupo, $insumoKardex, $compraService);
             }
 
-            $salidasCreadas = $this->insertarSalidas($datosPropuestos['salidas']['propuestas'], $insumoKardex);
+            $salidasCreadas = $this->insertarSalidas($this->filasConId($propuestas, $plan['ids']), $insumoKardex);
 
-            return compact('comprasCreadas', 'salidasCreadas');
+            return compact('comprasCreadas', 'salidasCreadas') + [
+                'salidasConservadas' => count($plan['ids']),
+                'salidasEliminadas' => count($plan['eliminar']),
+                'distribucionesPendientes' => DistribucionCombustible::whereNull('almacen_producto_salida_id')->count(),
+            ];
         });
     }
     private function insertarGrupoCompra(array $grupo, InsKardex $insumoKardex, CompraService $compraService): int
@@ -233,12 +249,63 @@ class InsumoKardexImportarServicio
         app(AlmacenServicio::class)->guardarSalidaMasiva($salidas, $tipo, $almacen->id);
         return count($salidas);
     }
-    private function eliminarSalidasExistentes(InsKardex $insumoKardex): void
+    /** Plan de conciliación de las salidas del Excel contra las del kardex (ver AlmacenSalidaConciliacionReglas). */
+    private function planSalidas(InsKardex $insumoKardex, array $propuestas): array
+    {
+        $actuales = $this->obtenerSalidasActuales($insumoKardex);
+        $conDistribuciones = DistribucionCombustible::whereIn('almacen_producto_salida_id', $actuales->pluck('id'))
+            ->distinct()->pluck('almacen_producto_salida_id')->all();
+
+        return AlmacenSalidaConciliacionReglas::conciliar($actuales, $propuestas, $conDistribuciones)
+            + ['actuales' => $actuales, 'con_distribuciones' => $conDistribuciones];
+    }
+
+    /** Para la vista previa: cuántas salidas se conservan, crean y eliminan, y qué distribuciones se tocan. */
+    private function resumenConciliacion(InsKardex $insumoKardex, array $propuestas): array
+    {
+        $plan = $this->planSalidas($insumoKardex, $propuestas);
+        $conDist = array_flip($plan['con_distribuciones']);
+        $eliminanConDist = array_values(array_filter($plan['eliminar'], fn($id) => isset($conDist[$id])));
+        $afectadas = array_values(array_unique(array_merge($eliminanConDist, $plan['dudosas'])));
+
+        return [
+            'conservadas' => count($plan['ids']),
+            'nuevas' => count($propuestas) - count($plan['ids']),
+            'eliminadas' => count($plan['eliminar']),
+            'salidas_con_distribuciones_afectadas' => count($afectadas),
+            'distribuciones_afectadas' => $afectadas
+                ? DistribucionCombustible::whereIn('almacen_producto_salida_id', $afectadas)->count() : 0,
+        ];
+    }
+
+    /** Filas del Excel con el id de la salida que conservan (y sus datos que el Excel no trae: costo, uso). */
+    private function filasConId(array $propuestas, array $ids): array
+    {
+        $existentes = AlmacenProductoSalida::whereIn('id', array_values($ids))->get()->keyBy('id');
+
+        foreach ($ids as $i => $id) {
+            $s = $existentes[$id];
+            $propuestas[$i] += ['id' => $id, 'costo_por_kg' => $s->costo_por_kg, 'total_costo' => $s->total_costo, 'uso_id' => $s->uso_id];
+        }
+
+        return $propuestas;
+    }
+
+    /** Salidas que ya no están en el Excel (sus distribuciones ya se movieron o quedaron pendientes). */
+    private function eliminarSalidas(array $ids, string $origen): void
     {
         $stockService = app(StockService::class);
-        $salidas = $this->obtenerSalidasActuales($insumoKardex);
+        $salidas = AlmacenProductoSalida::with('producto:id,nombre_comercial')->whereIn('id', $ids)->get();
 
         foreach ($salidas as $salida) {
+            AuditoriaServicio::registrar(
+                modelo: AlmacenProductoSalida::class,
+                modeloId: $salida->id,
+                accion: 'eliminar',
+                antes: array_merge($salida->getAttributes(), ['producto' => $salida->producto?->nombre_comercial]),
+                observacion: mb_substr($origen . ': ya no está en el Excel', 0, 255),
+                camposIgnorados: ['creado_por', 'editado_por', 'created_at', 'updated_at'],
+            );
             // Revierte el MovimientoStock asociado; si el kárdex de ese periodo
             // ya está "cerrado" en el sentido que discutimos, esto lanzará
             // RuntimeException y aborta toda la transacción — comportamiento correcto,

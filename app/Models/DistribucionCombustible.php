@@ -23,6 +23,11 @@ class DistribucionCombustible extends Model
         'valor_costo',
         'maquinaria_id',
         'almacen_producto_salida_id',
+        'salida_anterior',
+    ];
+    // Datos de la salida que tenía cuando quedó pendiente (su salida se eliminó o se reemplazó); null = enlazada
+    protected $casts = [
+        'salida_anterior' => 'array',
     ];
     protected $appends = [
         'valor_costo'
