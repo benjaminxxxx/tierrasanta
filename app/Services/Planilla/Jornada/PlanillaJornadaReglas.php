@@ -23,6 +23,18 @@ class PlanillaJornadaReglas
     /** Vigilancia: turnos largos, sin tope y total escrito a mano */
     public const LABORES_SIN_LIMITE = [95];
 
+    /**
+     * Riego (FDM / labor 81): sus horas vienen del reporte de riego, que ya tiene su propio límite por día y la opción
+     * «No acumular horas». No cuentan para la jornada de planilla (Flavia, 17/12/2026: sábado 6 h y los regadores 7 h).
+     */
+    public const CAMPO_RIEGO = 'FDM';
+    public const LABOR_RIEGO = '81';
+
+    public static function esRiego($campo, $labor): bool
+    {
+        return mb_strtoupper(trim((string) $campo)) === self::CAMPO_RIEGO && trim((string) $labor) === self::LABOR_RIEGO;
+    }
+
     public const MAXIMO = 24;
 
     /** ¿Alguna de las labores del día no tiene tope? */

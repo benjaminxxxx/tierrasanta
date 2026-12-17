@@ -313,6 +313,7 @@ class PlanillaRegistroDiarioServicio
 
             $tramos = [];
             $sumaHorasTramos = 0;
+            $horasRiego = 0; // FDM/81: las controla el reporte de riego, no la jornada de planilla
 
             for ($x = 1; $x <= $totalActividades; $x++) {
                 $inicio = $informacion["entrada_$x"] ?? null;
@@ -364,6 +365,9 @@ class PlanillaRegistroDiarioServicio
                 $horas = $hInicio->floatDiffInHours($hFin);
 
                 $sumaHorasTramos += $horas;
+                if (PlanillaJornadaReglas::esRiego($nombreCampoReal, $labor)) {
+                    $horasRiego += $horas;
+                }
                 $tramos[] = [
                     'codigo_labor' => $labor,
                     'campo_nombre' => $nombreCampoReal,
@@ -396,7 +400,7 @@ class PlanillaRegistroDiarioServicio
                 $totalFinal = round(PlanillaJornadaReglas::horas($informacion['total_horas']), 2);
             }
             $horasDelDia = PlanillaJornadaReglas::horas($totalFinal);
-            if ($jornada !== null && !$sinLimite && $horasDelDia > $jornada + 0.001) {
+            if ($jornada !== null && !$sinLimite && $horasDelDia - $horasRiego > $jornada + 0.001) {
                 $excesos[] = "{$fila} (" . PlanillaJornadaReglas::texto($horasDelDia) . ($asistencia !== 'A' ? " de {$asistencia}" : '') . ')';
             }
 
@@ -411,7 +415,8 @@ class PlanillaRegistroDiarioServicio
         if ($excesos) {
             throw new \App\Exceptions\ErrorControlado('No se guardó: la jornada del ' . Carbon::parse($fecha)->format('d/m/Y') . ' es de '
                 . PlanillaJornadaReglas::texto($jornada) . ' y pasan: ' . implode(', ', $excesos) . '. Corrige sus horas; si ese día la jornada '
-                . 'fue más larga, cámbiala en «Jornada del día», arriba de la tabla. La vigilancia (labor 95) no tiene tope.');
+                . 'fue más larga, cámbiala en «Jornada del día», arriba de la tabla. La vigilancia (labor 95) no tiene tope y el riego (FDM/81) '
+                . 'no cuenta: lo controla el reporte de riego.');
         }
 
         // Se lanza al final, con TODOS los campos afectados en un solo mensaje

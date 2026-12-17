@@ -623,6 +623,17 @@
             filtersPlugin.filter();
         },
 
+        // Minutos de riego (FDM / labor 81) de la fila: no cuentan para la jornada
+        minutosRiego(fila) {
+            let minutos = 0;
+            for (let n = 1; n <= this.totalActividades; n++) {
+                if (String(fila?.[`campo_${n}`] ?? '').trim().toUpperCase() !== 'FDM' || String(fila?.[`labor_${n}`] ?? '').trim() !== '81') continue;
+                const m = this.timeToMinutes(String(fila[`salida_${n}`] ?? '')) - this.timeToMinutes(String(fila[`entrada_${n}`] ?? ''));
+                if (m > 0) minutos += m;
+            }
+            return minutos;
+        },
+
         // ¿La fila tiene vigilancia (sin tope de horas)?
         sinLimite(fila) {
             for (let n = 1; n <= this.totalActividades; n++) {
@@ -753,7 +764,8 @@
                     td.classList.add(cero ? '!text-red-600' : '!text-green-600', 'font-bold');
                     // Pasa la jornada del día: no se podrá guardar
                     const fila = hotInstance.getSourceDataAtRow(hotInstance.toPhysicalRow(row)) || {};
-                    const pasa = !this.sinLimite(fila) && this.timeToMinutes(String(value ?? '')) > Math.round(this.jornada * 60);
+                    // El riego (FDM/81) no cuenta: lo controla el reporte de riego con su propio límite
+                    const pasa = !this.sinLimite(fila) && this.timeToMinutes(String(value ?? '')) - this.minutosRiego(fila) > Math.round(this.jornada * 60);
                     td.classList.toggle('!bg-red-50', pasa);
                     td.classList.toggle('dark:!bg-red-400/10', pasa);
                     td.title = pasa ? `Pasa la jornada del día (${this.jornada} h): no se podrá guardar` : (this.sinLimite(fila) ? 'Vigilancia: sin tope, puedes escribir el total' : '');
@@ -780,10 +792,16 @@
 
         // Total de horas de la fila: por tipo de asistencia (DM, V…) o sumando los tramos si es A
         recalcularTotales(row, fisica) {
-            if (this.totalHorasManuales.has(fisica)) return;
-
             const fila = this.hot.getSourceDataAtRow(fisica);
             const tipoAsistencia = fila.asistencia;
+
+            // Un total escrito a mano solo vale en vigilancia o en códigos sin detalle (DM, V…). Con A siempre es la suma
+            // de los tramos: un total pegado o arrastrado desde otra fila (p. ej. 9 h) ya no se queda pegado al corregir
+            // las horas, que es lo que guarda el servidor.
+            if (this.totalHorasManuales.has(fisica)) {
+                if (tipoAsistencia !== 'A' || this.sinLimite(fila)) return;
+                this.totalHorasManuales.delete(fisica);
+            }
 
             if (tipoAsistencia !== 'A' && tipoAsistencia !== '' && tipoAsistencia != null) {
                 const horas = this.tipoAsistenciasHoras[tipoAsistencia] ?? 0;
